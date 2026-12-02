@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+.expo/
+dist/
+dist-check/
+web-build/
+*.log
+.DS_Store
+
+# Vibe-code / project memory — KHÔNG đẩy lên remote
+AGENTS.md
+project_memory/
+*.docx
+export_*.js
+
+# Ảnh chụp màn hình lỗi/debug — chỉ để tham khảo local
+Email evidence 1.png
+Email evidence 2.png
+lỗi render .png

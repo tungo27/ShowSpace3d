@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "ShowSpace 3D - Ngô Minh Tú",
+    "slug": "showspace-3d-minhtu",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF8FF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.showspace.minhtu",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#FAF8FF"
+      },
+      "package": "vn.showspace.minhtu",
+      "usesCleartextTraffic": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ShowSpace cần quyền camera để quét ô tô 360° và dựng mô hình 3D."
+        }
+      ]
+    ]
+  }
+}
