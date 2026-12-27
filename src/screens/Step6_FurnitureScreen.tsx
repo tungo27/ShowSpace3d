@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -6,159 +6,142 @@ import { Ionicons } from '@expo/vector-icons';
 import StepHeader from '../components/navigation/StepHeader';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
 import Model3DViewer from '../components/viewport/Model3DViewer';
-import { HotspotPin, CoordinateBadge } from '../components/viewport/HotspotPin';
-import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
+import FurnitureModelViewer from '../components/viewport/FurnitureModelViewer';
+import PlacedFurnitureScene from '../components/viewport/PlacedFurnitureScene';
+import { HUDText } from '../components/viewport/GlassHUD';
 import AppButton from '../components/ui/AppButton';
 import AppText from '../components/ui/AppText';
-import Chip, { StatusChip } from '../components/ui/Chip';
-import { InfoNote } from '../components/ui/SectionHeading';
+import Chip from '../components/ui/Chip';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { FurnitureCategory, RootStackParamList } from '../types';
 import { useShowroom } from '../store/showroomStore';
 import { formatPrice } from '../utils/format';
 
 type Filter = 'all' | FurnitureCategory;
-type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
-  { id: 'lighting', label: 'Ánh sáng' },
-  { id: 'shelf', label: 'Kệ & Tủ' },
+  { id: 'lighting', label: 'Đèn chiếu' },
+  { id: 'shelf', label: 'Kệ trưng bày' },
   { id: 'platform', label: 'Bục xoay' },
-  { id: 'decor', label: 'Decor' },
+  { id: 'decor', label: 'Trang trí' },
 ];
 
-const CATEGORY_ICONS: Record<FurnitureCategory, IconName> = {
-  lighting: 'bulb-outline',
-  shelf: 'file-tray-stacked-outline',
-  platform: 'ellipse-outline',
-  decor: 'sparkles-outline',
-};
+const VIEWPORT_HEIGHT = 268;
 
 const Step6_AddFurnitureDecor = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { showroom, dispatch } = useShowroom();
   const [filter, setFilter] = useState<Filter>('all');
+  const [inspectFurnitureId, setInspectFurnitureId] = useState<string | null>(null);
 
-  // Đọc trực tiếp từ showroom.furniture (store) thay vì FURNITURE_CATALOG tĩnh
-  // để UI re-render ngay khi dispatch TOGGLE/PLACE_ALL/REMOVE_ALL
   const items = showroom.furniture;
   const placed = items.filter((item) => item.isPlaced);
   const visibleItems = items.filter((item) => filter === 'all' || item.category === filter);
+  const hasTurntable = items.some((item) => item.id === 'turntable-4m' && item.isPlaced);
 
   const toggleItem = (id: string) => dispatch({ type: 'TOGGLE_FURNITURE', id });
-
   const placeAll = () => dispatch({ type: 'PLACE_ALL_FURNITURE' });
   const removeAll = () => dispatch({ type: 'REMOVE_ALL_FURNITURE' });
-
-  const lightPlaced = items.find((i) => i.id === 'track-rail-ceiling')?.isPlaced ?? false;
-  const shelfPlaced = items.find((i) => i.id === 'accessory-shelf')?.isPlaced ?? false;
-  const platformPlaced = items.find((i) => i.id === 'turntable-4m')?.isPlaced ?? false;
 
   return (
     <View style={styles.root}>
       <StepHeader
         step={6}
-        title="NỘI THẤT & DECOR"
-        statusLabel={`${placed.length} VẬT THỂ ĐÃ ĐẶT`}
-        statusTone="success"
-        statusIcon="checkmark-circle-outline"
+        title="TRANG TRÍ SHOWROOM"
+        statusLabel={`${placed.length} ĐÃ CHỌN`}
+        statusTone={placed.length > 0 ? 'success' : 'neutral'}
+        statusIcon="sparkles-outline"
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText variant="section">Kiến tạo không gian trưng bày</AppText>
-        <AppText variant="caption" style={styles.intro}>
-          Thêm đèn rọi, kệ trưng bày và bục xoay để câu chuyện sản phẩm của bạn được kể trọn vẹn.
-        </AppText>
+        {/* KHUNG SHOWROOM 3D — MỖI VẬT PHẨM THÊM VÀO HIỆN THẬT TRONG KHÔNG GIAN */}
+        <Viewport3DContainer
+          height={VIEWPORT_HEIGHT}
+          style={styles.viewport}
+          environment="showroom"
+          templateCategory={showroom.template?.category ?? 'luxury'}
+          floorColor={showroom.floorMaterial?.swatch}
+        >
+          {inspectFurnitureId ? (
+            <View style={StyleSheet.absoluteFill}>
+              <FurnitureModelViewer
+                furnitureId={inspectFurnitureId}
+                height={VIEWPORT_HEIGHT}
+                autoRotate
+                interactive
+                showAttribution={false}
+              />
+            </View>
+          ) : (
+            <>
+              {/* Màn hình LED tường sau & Bục xoay ngay dưới bánh xe */}
+              <PlacedFurnitureScene items={items} height={VIEWPORT_HEIGHT} layer="back" />
 
-        {/* DARK DECOR VIEWPORT */}
-        <Viewport3DContainer height={250} style={styles.viewport}>
-          <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Model3DViewer
-              carId={showroom.coverCarId}
-              modelUri={showroom.model3D.modelUri}
-              height={234}
-              autoRotate={false}
-              style={styles.car}
-            />
-          </View>
-
-          <View style={styles.hudTop}>
-            <CoordinateBadge dark>
-              <Ionicons name="move-outline" size={11} color={COLORS.teal} />
-              <HUDText style={styles.hudText}>CHẠM & GIỮ ĐỂ DI CHUYỂN</HUDText>
-            </CoordinateBadge>
-            <GlassHUD dark>
-              <HUDText>DECOR 3D LIVE</HUDText>
-            </GlassHUD>
-          </View>
-
-          <HotspotPin
-            dark
-            label="Đèn Track Rail"
-            status={lightPlaced ? 'Đã đặt' : 'Chạm để thêm'}
-            placed={lightPlaced}
-            tone="orange"
-            onPress={() => toggleItem('track-rail-ceiling')}
-            style={[styles.hotspot, styles.hotspotLight]}
-          />
-          <HotspotPin
-            dark
-            label="Kệ phụ kiện"
-            status={shelfPlaced ? 'Đã đặt' : 'Chạm để thêm'}
-            placed={shelfPlaced}
-            tone="teal"
-            onPress={() => toggleItem('accessory-shelf')}
-            style={[styles.hotspot, styles.hotspotShelf]}
-          />
-          <HotspotPin
-            dark
-            label="Bục xoay 360°"
-            status={platformPlaced ? 'Đã đặt' : 'Chạm để thêm'}
-            placed={platformPlaced}
-            tone="teal"
-            onPress={() => toggleItem('turntable-4m')}
-            style={[styles.hotspot, styles.hotspotPlatform]}
-          />
-
-          <View style={styles.floatingBar}>
-            <View style={styles.floatingInfo}>
-              <Ionicons name="layers-outline" size={15} color={COLORS.teal} />
-              <View style={styles.floatingTextBlock}>
-                <AppText variant="caption" style={styles.floatingTitle}>
-                  Đã thêm {placed.length} vật thể
-                </AppText>
-                <AppText variant="micro" style={styles.floatingValue} numberOfLines={1}>
-                  {placed.map((item) => item.name).join(', ') || 'Chưa có vật thể nào'}
-                </AppText>
+              {/* Xe 3D thật đặt giữa showroom */}
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.carLayer,
+                  hasTurntable && styles.carOnTurntable,
+                ]}
+                pointerEvents="box-none"
+              >
+                <Model3DViewer
+                  carId={showroom.coverCarId}
+                  modelUri={showroom.model3D.modelUri}
+                  height={224}
+                  autoRotate={false}
+                  showAttribution={false}
+                  style={styles.car}
+                />
               </View>
-            </View>
-            <View style={styles.floatingActions}>
+
+              {/* Đèn trần chiếu xuống, Kệ phụ kiện bên trái & Trụ logo bên phải */}
+              <PlacedFurnitureScene items={items} height={VIEWPORT_HEIGHT} layer="front" />
+            </>
+          )}
+
+          {inspectFurnitureId ? (
+            <View style={styles.hudTop}>
               <Pressable
                 accessibilityRole="button"
-                onPress={placeAll}
-                style={({ pressed }) => [styles.floatingBtn, styles.floatingBtnAdd, pressed && styles.pressed]}
+                onPress={() => setInspectFurnitureId(null)}
+                style={({ pressed }) => [styles.backScenePill, pressed && styles.pressed]}
               >
-                <Ionicons name="add-circle-outline" size={12} color={COLORS.teal} />
-                <AppText variant="caption" style={styles.floatingBtnAddText}>
-                  Đặt tất cả
-                </AppText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={removeAll}
-                style={({ pressed }) => [styles.floatingBtn, styles.floatingBtnRemove, pressed && styles.pressed]}
-              >
-                <Ionicons name="trash-outline" size={12} color={COLORS.accentLight} />
-                <AppText variant="caption" style={styles.removeText}>
-                  Gỡ tất cả
-                </AppText>
+                <Ionicons name="car-sport-outline" size={12} color={COLORS.onPrimary} />
+                <HUDText style={styles.hudText}>Xem toàn cảnh</HUDText>
               </Pressable>
             </View>
-          </View>
+          ) : null}
         </Viewport3DContainer>
 
-        {/* CATEGORY FILTER TABS */}
+        {/* THANH THAO TÁC NHANH DƯỚI KHUNG 3D (GIỮ ĐỦ ĐẶT TẤT CẢ & GỠ TẤT CẢ) */}
+        <View style={styles.bulkBar}>
+          <AppText variant="caption" style={styles.bulkText}>
+            Đã đặt {placed.length}/{items.length} vật phẩm
+          </AppText>
+          <View style={styles.bulkActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={placeAll}
+              style={({ pressed }) => [styles.bulkBtnAdd, pressed && styles.pressed]}
+            >
+              <Ionicons name="add-circle-outline" size={13} color={COLORS.tealDeep} />
+              <AppText variant="micro" style={styles.bulkBtnAddText}>Đặt tất cả</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={removeAll}
+              style={({ pressed }) => [styles.bulkBtnRemove, pressed && styles.pressed]}
+            >
+              <Ionicons name="trash-outline" size={13} color={COLORS.accent} />
+              <AppText variant="micro" style={styles.bulkBtnRemoveText}>Gỡ tất cả</AppText>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* BỘ LỌC NHÓM ĐƠN GIẢN */}
         <View style={styles.filterWrapper}>
           <ScrollView
             horizontal
@@ -171,75 +154,69 @@ const Step6_AddFurnitureDecor = () => {
                 label={item.label}
                 active={filter === item.id}
                 onPress={() => setFilter(item.id)}
-                count={
-                  item.id === 'all'
-                    ? items.length
-                    : items.filter((entry) => entry.category === item.id).length
-                }
                 style={styles.filterChip}
               />
             ))}
           </ScrollView>
         </View>
 
-        {/* ACCESSORY LIST */}
-        {visibleItems.map((item) => (
-          <View key={item.id} style={styles.itemCard}>
-            <View style={styles.itemThumb}>
-              <Ionicons name={CATEGORY_ICONS[item.category]} size={22} color={COLORS.primary} />
-            </View>
-            <View style={styles.itemText}>
-              <AppText variant="cardTitle" style={styles.itemName} numberOfLines={2}>
-                {item.name}
-              </AppText>
-              <AppText variant="caption" style={styles.itemDesc} numberOfLines={2}>
-                {item.description}
-              </AppText>
-              <AppText variant="caption" style={styles.itemPrice}>
-                {formatPrice(item.price)}
-              </AppText>
-            </View>
-            <View style={styles.itemAction}>
-              <StatusChip
-                label={item.isPlaced ? 'Đã thêm' : 'Chưa đặt'}
-                tone={item.isPlaced ? 'success' : 'neutral'}
-                style={styles.statusChip}
-              />
+        {/* DANH SÁCH VẬT PHẨM 3D */}
+        {visibleItems.map((item) => {
+          const isInspecting = inspectFurnitureId === item.id;
+          return (
+            <View key={item.id} style={[styles.itemCard, item.isPlaced && styles.itemCardPlaced]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Xem 3D ${item.name}`}
+                onPress={() => setInspectFurnitureId(isInspecting ? null : item.id)}
+                style={styles.itemThumb3D}
+              >
+                <FurnitureModelViewer
+                  furnitureId={item.id}
+                  height={66}
+                  autoRotate={false}
+                  interactive={false}
+                  showAttribution={false}
+                />
+              </Pressable>
+              <View style={styles.itemText}>
+                <AppText variant="cardTitle" style={styles.itemName} numberOfLines={1}>
+                  {item.name}
+                </AppText>
+                <AppText variant="caption" style={styles.itemDesc} numberOfLines={2}>
+                  {item.description}
+                </AppText>
+                <AppText variant="caption" style={styles.itemPrice}>
+                  {formatPrice(item.price)}
+                </AppText>
+              </View>
               <AppButton
-                label={item.isPlaced ? 'Gỡ' : 'Thêm'}
-                icon={item.isPlaced ? 'remove' : 'add'}
+                label={item.isPlaced ? 'Bỏ ra' : 'Thêm'}
+                icon={item.isPlaced ? 'checkmark' : 'add'}
                 size="sm"
-                variant={item.isPlaced ? 'secondary' : 'accent'}
+                variant={item.isPlaced ? 'secondary' : 'primary'}
                 fullWidth={false}
                 onPress={() => toggleItem(item.id)}
                 style={styles.toggleButton}
               />
             </View>
-          </View>
-        ))}
-
-        <InfoNote
-          icon="bulb-outline"
-          text="Nhấn vào điểm sáng trên khung 3D hoặc nút Thêm để đặt vật thể. Bạn có thể thêm tối đa 8 vật thể trong một showroom."
-          style={styles.tip}
-        />
+          );
+        })}
 
         <AppButton
-          label="Tiếp tục: Tinh chỉnh vị trí & Kích thước"
+          label="Tiếp tục: Chỉnh vị trí xe"
           icon="arrow-forward"
           iconPosition="right"
           onPress={() => navigation.navigate('Step7_AdjustPositionScale')}
+          style={styles.cta}
         />
         <AppButton
           label="Bỏ qua bước này"
           variant="ghost"
           size="sm"
           onPress={() => navigation.navigate('Step7_AdjustPositionScale')}
-          style={styles.skipButton}
+          style={styles.skipBtn}
         />
-        <AppText variant="caption" align="center" style={styles.footnote}>
-          Nội thất không bắt buộc — bạn có thể bỏ qua nếu muốn không gian tối giản.
-        </AppText>
       </ScrollView>
     </View>
   );
@@ -248,110 +225,96 @@ const Step6_AddFurnitureDecor = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: SPACING.screenPadding, paddingBottom: 40 },
-  intro: { marginTop: 3, marginBottom: 12, lineHeight: 18 },
   viewport: { overflow: 'hidden' },
-  car: { transform: [{ scale: 0.82 }] },
+  carLayer: { alignItems: 'center', justifyContent: 'center', paddingTop: 22 },
+  carOnTurntable: { paddingTop: 4 },
+  car: { transform: [{ scale: 0.84 }] },
   hudTop: {
     position: 'absolute',
     top: 10,
-    left: 10,
     right: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
+    zIndex: 6,
   },
-  hudText: { color: COLORS.onPrimary, fontSize: 8.5, marginLeft: 4 },
-  hotspot: { position: 'absolute', zIndex: 4 },
-  hotspotLight: { top: 50, left: 8 },
-  hotspotShelf: { top: 104, right: 8 },
-  hotspotPlatform: { bottom: 60, left: 12 },
-  floatingBar: {
-    position: 'absolute',
-    left: 10,
-    right: 10,
-    bottom: 10,
-    zIndex: 5,
+  hudText: { color: COLORS.onPrimary, fontSize: 9.5, marginLeft: 5 },
+  backScenePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.glassDarkBg,
-    borderWidth: 1,
-    borderColor: COLORS.glassDarkBorder,
-    borderRadius: RADIUS.button,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    ...SHADOWS.hudStyle,
-  },
-  floatingInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingRight: 8, gap: 7 },
-  floatingTextBlock: { flex: 1 },
-  floatingTitle: { color: COLORS.onPrimary, fontFamily: 'Inter_700Bold', fontSize: 12, lineHeight: 16 },
-  floatingValue: { color: 'rgba(255,255,255,0.68)', fontSize: 8.5, lineHeight: 12 },
-  floatingActions: { flexDirection: 'row', gap: 5 },
-  floatingBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.small,
-    paddingHorizontal: 8,
     paddingVertical: 5,
-    gap: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.primary,
     borderWidth: 1,
+    borderColor: COLORS.accentLight,
   },
-  floatingBtnAdd: {
-    backgroundColor: 'rgba(31,168,188,0.16)',
-    borderColor: 'rgba(31,168,188,0.45)',
-  },
-  floatingBtnAddText: { color: COLORS.teal, fontSize: 10.5, fontFamily: 'Inter_600SemiBold' },
-  floatingBtnRemove: {
-    backgroundColor: 'rgba(168,85,15,0.16)',
-    borderColor: 'rgba(217,139,58,0.45)',
-  },
-  removeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(168,85,15,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(217,139,58,0.45)',
-    borderRadius: RADIUS.small,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 4,
-  },
-  removeText: { color: COLORS.accentLight, fontSize: 10.5, fontFamily: 'Inter_600SemiBold' },
-  pressed: { opacity: 0.7 },
-  filterWrapper: { height: 46, justifyContent: 'center', marginTop: 12 },
+  pressed: { opacity: 0.75 },
+  filterWrapper: { height: 44, justifyContent: 'center', marginTop: 12, marginBottom: 4 },
   filterRow: { alignItems: 'center', paddingRight: 16 },
-  filterChip: { height: 36, marginRight: 7, paddingHorizontal: 12 },
+  filterChip: { height: 34, marginRight: 7, paddingHorizontal: 12 },
   itemCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.button,
+    borderRadius: RADIUS.card,
     borderWidth: 1,
     borderColor: COLORS.borderAlt,
     padding: 10,
-    marginBottom: 8,
+    marginBottom: 10,
     ...SHADOWS.cardStyle,
   },
-  itemThumb: {
-    width: 58,
-    height: 58,
-    borderRadius: 12,
-    backgroundColor: COLORS.warmCream,
-    borderWidth: 1,
-    borderColor: '#ECD5BC',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
+  itemCardPlaced: {
+    borderColor: COLORS.teal,
+    backgroundColor: '#FAFEFF',
   },
-  itemText: { flex: 1, paddingRight: 6 },
-  itemName: { fontSize: 12.5, lineHeight: 17 },
-  itemDesc: { fontSize: 9.5, lineHeight: 13, marginTop: 2 },
-  itemPrice: { fontSize: 10, color: COLORS.primary, fontFamily: 'Inter_600SemiBold', marginTop: 3 },
-  itemAction: { alignItems: 'flex-end', minWidth: 66, gap: 5 },
-  statusChip: { height: 22, paddingHorizontal: 7 },
-  toggleButton: { height: 32, paddingHorizontal: 10 },
-  tip: { marginTop: 8, marginBottom: 14 },
-  skipButton: { marginTop: 8 },
-  footnote: { marginTop: 8, fontSize: 10, fontStyle: 'italic' },
+  itemThumb3D: {
+    width: 66,
+    height: 66,
+    borderRadius: 12,
+    backgroundColor: COLORS.viewport3DBg,
+    overflow: 'hidden',
+    marginRight: 12,
+  },
+  itemText: { flex: 1, paddingRight: 8 },
+  itemName: { fontSize: 13, lineHeight: 18 },
+  itemDesc: { fontSize: 10.5, lineHeight: 14, marginTop: 2, color: COLORS.textSecondary },
+  itemPrice: { fontSize: 10.5, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold', marginTop: 4 },
+  toggleButton: { height: 36, minWidth: 82, paddingHorizontal: 12 },
+  cta: { marginTop: 12 },
+  skipBtn: { marginTop: 8 },
+  bulkBar: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    ...SHADOWS.cardStyle,
+  },
+  bulkText: { fontSize: 11.5, fontFamily: 'OpenSans_600SemiBold', color: COLORS.textPrimary },
+  bulkActions: { flexDirection: 'row', gap: 6 },
+  bulkBtnAdd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.small,
+    backgroundColor: COLORS.tealSoft,
+  },
+  bulkBtnAddText: { fontSize: 10, color: COLORS.tealDeep, fontFamily: 'OpenSans_600SemiBold' },
+  bulkBtnRemove: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.small,
+    backgroundColor: COLORS.warmCream,
+  },
+  bulkBtnRemoveText: { fontSize: 10, color: COLORS.accent, fontFamily: 'OpenSans_600SemiBold' },
 });
 
 export default Step6_AddFurnitureDecor;

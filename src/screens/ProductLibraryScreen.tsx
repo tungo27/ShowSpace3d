@@ -9,7 +9,7 @@ import AppButton from '../components/ui/AppButton';
 import { StatusChip } from '../components/ui/Chip';
 import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import CarIllustration from '../components/viewport/CarIllustration';
+import Model3DViewer from '../components/viewport/Model3DViewer';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { RootStackParamList, Product3DStatus } from '../types';
 import { useProducts } from '../store/productStore';
@@ -103,14 +103,23 @@ const ProductLibraryScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
       >
-        <Viewport3DContainer height={186} showGrid gridOpacity={0.7} neon>
+        <Viewport3DContainer
+          height={186}
+          showGrid={false}
+          neon
+          environment="showroom"
+          templateCategory={showroom.template?.category ?? 'luxury'}
+          floorColor={showroom.floorMaterial?.swatch}
+        >
           <View style={styles.heroCar} pointerEvents="none">
-            <CarIllustration
-              width={286}
+            <Model3DViewer
+              carId={showroom.coverCarId}
+              modelUri={showroom.model3D.modelUri}
               height={132}
-              bodyColor={COLORS.carSilver}
-              accentColor={COLORS.teal}
-              reflection
+              autoRotate
+              interactive={false}
+              showAttribution={false}
+              style={{ width: 286 }}
             />
           </View>
           <View style={styles.heroTop}>
@@ -173,13 +182,15 @@ const ProductLibraryScreen = () => {
           />
         </View>
 
-        <AppButton
-          label={`Đặt tất cả ${products.length} sản phẩm vào showroom`}
-          icon="layers-outline"
-          variant="accent"
-          onPress={() => navigation.navigate('ShowroomPlanner', { placeAll: true })}
-          style={styles.addAllButton}
-        />
+        {products.length > 0 ? (
+          <AppButton
+            label={`Đặt tất cả ${products.length} sản phẩm vào showroom`}
+            icon="layers-outline"
+            variant="accent"
+            onPress={() => navigation.navigate('ShowroomPlanner', { placeAll: true })}
+            style={styles.addAllButton}
+          />
+        ) : null}
 
         <View style={styles.sectionHeader}>
           <AppText variant="section" style={styles.sectionTitle}>
@@ -199,13 +210,12 @@ const ProductLibraryScreen = () => {
 
         {products.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Ionicons name="cube-outline" size={30} color={COLORS.textSecondary} />
+            <Ionicons name="car-sport-outline" size={32} color={COLORS.primary} />
             <AppText variant="cardTitle" style={styles.emptyTitle}>
-              Thư viện đang trống
+              Kho sản phẩm đang trống
             </AppText>
             <AppText variant="caption" align="center" style={styles.emptyDesc}>
-              Tạo sản phẩm 3D đầu tiên bằng cách quét 360° hoặc tải ảnh lên. AI sẽ dựng mô hình
-              và bạn có thể đặt nhiều sản phẩm vào cùng một showroom.
+              Bạn chưa có sản phẩm nào. Hãy chụp ảnh xe hoặc tải ảnh từ điện thoại để thêm sản phẩm đầu tiên vào showroom.
             </AppText>
           </View>
         ) : (
@@ -218,12 +228,13 @@ const ProductLibraryScreen = () => {
               <View key={product.id} style={styles.productCard}>
                 <View style={styles.productTop}>
                   <View style={styles.thumb}>
-                    <CarIllustration
-                      width={86}
-                      height={48}
-                      bodyColor={product.accentColor}
-                      accentColor={COLORS.teal}
-                      reflection
+                    <Model3DViewer
+                      carId={product.coverCarId}
+                      modelUri={product.modelUri}
+                      height={70}
+                      autoRotate={false}
+                      interactive={false}
+                      showAttribution={false}
                     />
                   </View>
                   <View style={styles.productInfo}>
@@ -338,7 +349,7 @@ const styles = StyleSheet.create({
   },
   heroHud: { fontSize: 8.5, marginLeft: 4, color: COLORS.onPrimary },
   heroBottom: { position: 'absolute', left: 14, bottom: 14, maxWidth: 230, zIndex: 3 },
-  heroTitle: { fontFamily: 'Montserrat_800ExtraBold', fontSize: 16, lineHeight: 21 },
+  heroTitle: { fontFamily: 'OpenSans_800ExtraBold', fontSize: 16, lineHeight: 21 },
   heroSub: { marginTop: 4, fontSize: 9, lineHeight: 13, color: 'rgba(255,255,255,0.76)' },
   statsRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   statCard: {
@@ -395,8 +406,8 @@ const styles = StyleSheet.create({
   },
   productTop: { flexDirection: 'row', alignItems: 'center' },
   thumb: {
-    width: 92,
-    height: 62,
+    width: 100,
+    height: 70,
     borderRadius: RADIUS.button,
     backgroundColor: COLORS.viewport3DBg,
     borderWidth: 1,

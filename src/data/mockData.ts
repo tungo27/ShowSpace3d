@@ -14,12 +14,12 @@ import type {
 import { COLORS } from '../theme';
 
 export const OWNER_NAME = 'Ngô Minh Tú';
-export const BUSINESS_NAME = 'ShowSpace Auto Gallery Hà Nội';
+export const BUSINESS_NAME = 'HosapiTech Đà Nẵng';
 export const WORKSHOP_NAME = BUSINESS_NAME;
 export const WORKSHOP_OPTIONS = [
-  'ShowSpace Auto Gallery Hà Nội',
-  'Minh Tú Auto Studio',
-  'ShowSpace 3D Atelier Hà Nội',
+  'HosapiTech Đà Nẵng',
+  'HosapiTech Đà Nẵng — Chi nhánh Hải Châu',
+  'HosapiTech Đà Nẵng — Chi nhánh Sơn Trà',
 ];
 
 /* ==================== XE MẪU (BUSINESS SAMPLE DATA) ==================== */
@@ -55,6 +55,16 @@ export const MOCK_CARS: Car[] = [
       'VF8 Plus là mẫu SUV điện chủ lực với công suất 402HP và thiết kế tối giản tương lai. Mô hình 3D tải nhanh trên mọi thiết bị, phù hợp cho các chiến dịch trưng bày xe điện tại showroom.',
   },
   {
+    id: 'bmw-m8-2020',
+    name: 'BMW M8 Competition 2020',
+    price: 5890000000,
+    specs: '4.0L Twin-Turbo V8 • 631HP • Alpine White',
+    segment: 'Coupe',
+    accentColor: COLORS.navySlate,
+    story:
+      'BMW M8 Competition 2020 là mẫu coupe thể thao huyền thoại với động cơ V8 Twin-Turbo 4.0L công suất 631HP. Mô hình 3D thật của xe được trưng bày tại showroom 3D HosapiTech Đà Nẵng.',
+  },
+  {
     id: 'porsche-cayenne-gts',
     name: 'Porsche Cayenne GTS 2025',
     price: 6850000000,
@@ -63,6 +73,36 @@ export const MOCK_CARS: Car[] = [
     accentColor: '#C0392B',
     story:
       'Cayenne GTS 2025 là đỉnh cao của SUV thể thao: động cơ V8 4.0L Biturbo 460HP, hệ thống treo thể thao PASM và gói GTS Sport Design. Màu Đỏ Carmine đặc trưng tôn lên từng đường cong của thân xe trong không gian showroom 3D.',
+  },
+  {
+    id: 'mercedes-e300-amg',
+    name: 'Mercedes-Benz E300 AMG Line 2025',
+    price: 2950000000,
+    specs: '2.0L Mild-Hybrid • 258HP • Bạc High-Tech',
+    segment: 'Sedan',
+    accentColor: COLORS.metalLight,
+    story:
+      'E300 AMG Line 2025 kết hợp khoang lái Superscreen hiện đại cùng ngoại thất thể thao AMG, sẵn sàng xoay 360° trực tiếp trong showroom 3D HosapiTech Đà Nẵng.',
+  },
+  {
+    id: 'porsche-911-carrera',
+    name: 'Porsche 911 Carrera S 2025',
+    price: 8540000000,
+    specs: '3.0L Twin-Turbo Flat-6 • 480HP • Đỏ Guards',
+    segment: 'Coupe',
+    accentColor: '#C0392B',
+    story:
+      'Biểu tượng xe thể thao Porsche 911 Carrera S với đường mái flyline kinh điển, mâm Carrera Classic và hiệu năng đỉnh cao được tái tạo sắc nét chuẩn 3D PBR.',
+  },
+  {
+    id: 'vinfast-vf9-plus',
+    name: 'VinFast VF9 Plus Flagship',
+    price: 1699000000,
+    specs: 'Electric AWD • 402HP • Xanh Deep Ocean',
+    segment: 'Electric',
+    accentColor: COLORS.teal,
+    story:
+      'SUV điện hạng E 3 hàng ghế với khoang thương gia rộng rãi, thiết kế Pininfarina sang trọng và khả năng tương tác 3D trực quan.',
   },
 ];
 
@@ -152,43 +192,43 @@ export const LAYOUT_OPTIONS: LayoutOption[] = [
 export const FURNITURE_CATALOG: FurnitureItem[] = [
   {
     id: 'track-rail-ceiling',
-    name: 'Đèn Track Rail Ceiling 360°',
+    name: 'Đèn Trần Chiếu Sáng',
     category: 'lighting',
-    description: '8 đầu rời • 5000K • Dimmable 10–100%',
-    isPlaced: true,
+    description: 'Chiếu sáng đều thân xe, tôn nước sơn nổi bật',
+    isPlaced: false,
     price: 12500000,
     position: { x: -1.6, y: 3.2, z: -0.8 },
   },
   {
     id: 'accessory-shelf',
-    name: 'Kệ Trưng Bày Mâm & Phụ Kiện',
+    name: 'Kệ Trưng Bày Phụ Kiện',
     category: 'shelf',
-    description: 'Thép sơn tĩnh điện • 4 tầng • LED viền',
+    description: 'Kệ 4 tầng đặt mâm xe và phụ kiện kèm đèn viền',
     isPlaced: false,
     price: 9800000,
   },
   {
     id: 'turntable-4m',
-    name: 'Bục Xoay Điện Ø4m Tải Trọng 2.5T',
+    name: 'Bục Xoay Trưng Bày Xe',
     category: 'platform',
-    description: 'Đường kính 4m • Tải 2.5 tấn • LED viền teal',
+    description: 'Bục tròn xoay êm ái giúp khách xem xe mọi góc',
     isPlaced: true,
     price: 128000000,
     position: { x: 0, y: 0.1, z: 0 },
   },
   {
     id: 'led-backdrop',
-    name: 'Backdrop LED Wall Thương Hiệu',
+    name: 'Màn Hình LED Thương Hiệu',
     category: 'decor',
-    description: 'P2.5 • 6m × 3m • Nội dung động',
+    description: 'Phông nền LED lớn phía sau làm nổi bật không gian',
     isPlaced: false,
     price: 74000000,
   },
   {
     id: 'logo-pillar',
-    name: 'Trụ Logo Showroom Inox',
+    name: 'Trụ Logo Showroom',
     category: 'decor',
-    description: 'Inox 304 • Chiều cao 1.8m • Đèn hắt sau',
+    description: 'Trụ đứng inox cao cấp đặt cạnh xe nhận diện thương hiệu',
     isPlaced: false,
     price: 16500000,
   },
@@ -227,6 +267,15 @@ export const FLOOR_MATERIALS: FloorMaterial[] = [
     gloss: '86%',
     swatch: '#9AA5B5',
     swatchAlt: '#3C4654',
+  },
+  {
+    // Sàn gạch công nghiệp — kiểu sàn showroom thực tế cho bước 9 & preview.
+    id: 'brick-tile',
+    name: 'Gạch Đỏ Công Sơn',
+    detail: 'Độ bóng 90% • Industrial',
+    gloss: '90%',
+    swatch: '#A05A38',
+    swatchAlt: '#6E3A28',
   },
 ];
 
@@ -292,34 +341,33 @@ export const FEATURE_PRESETS = [
 ];
 
 export const SALE_PRODUCT_INFO: ProductInfo = {
-  name: 'Mercedes-Benz C300 AMG Line 2025',
+  name: 'BMW M8 Competition 2020',
   workshop: BUSINESS_NAME,
-  price: 2150000000,
+  price: 5890000000,
   negotiable: true,
-  segment: ['Sedan'],
-  engineSpecs: '2.0L Turbo I4, 258HP/370Nm',
-  drivetrainSpecs: 'RWD (Cầu sau), Hộp số tự động 9G-Tronic 9 cấp',
+  segment: ['Coupe'],
+  engineSpecs: '4.0L Twin-Turbo V8 • 631HP',
+  drivetrainSpecs: 'RWD (Cầu sau), 8G-DCT 8 cấp',
   features: [
     'Cửa sổ trời Panoramic',
-    "Màn hình MBUX 12.3''",
     'Camera 360°',
     'Ghế da Nappa',
     'Đèn LED Multibeam',
   ],
   story:
-    'Mercedes-Benz C300 AMG Line 2025 được trưng bày tại ShowSpace Auto Gallery Hà Nội. Mọi đường nét — từ lưới tản nhiệt Diamante đến mâm AMG 19 inch — được tái tạo tỷ lệ 1:1 để khách hàng quan sát trực tiếp qua AR mà không cần cài đặt ứng dụng.',
+    'BMW M8 Competition 2020 được trưng bày tại HosapiTech Đà Nẵng. Mọi đường nét — từ động cơ V8 Twin-Turbo 4.0L 631HP đến thiết kế Active M — được tái tạo tỷ lệ 1:1 để khách hàng Đà Nẵng quan sát trực tiếp qua AR mà không cần cài đặt ứng dụng.',
 };
 
 export const AI_STORY_SUGGESTION =
-  'Mercedes-Benz C300 AMG Line 2025 — nơi precision engineering gặp ngôn ngữ thiết kế thể thao. Động cơ 2.0L Turbo 258HP kết hợp hộp số 9G-Tronic mang lại cảm giác lái mượt mà, trong khi gói AMG Line và đèn Multibeam tạo nên diện mạo đầy cuốn hút. Mô hình 3D tỷ lệ 1:1 sẵn sàng xuất hiện trong không gian của bạn chỉ với một lần quét mã QR.';
+  'BMW M8 Competition 2020 — nơi sức mạnh của V8 Twin-Turbo 4.0L 631HP gặp sự kiên quyết của thiết kế thể thao BMW. Động cơ V8 công suất 631HP kết hợp hộp số 8G-DCT mang lại vận tốc chưa từng có, trong khi Active M Package tạo nên diện mạo đầy đẳng cấp. Mô hình 3D tỷ lệ 1:1 sẵn sàng xuất hiện trong không gian của bạn chỉ với một lần quét mã QR.';
 
 /* ==================== TAB 2 — SHOWROOM CỦA DOANH NGHIỆP ==================== */
 export const MY_SHOWROOMS: MyShowroom[] = [
   {
     id: 'sr-c300',
-    name: 'Luxury Marble — C300 AMG',
-    carName: 'Mercedes-Benz C300 AMG 2025',
-    price: 2150000000,
+    name: 'Luxury Marble — BMW M8 Competition',
+    carName: 'BMW M8 Competition 2020',
+    price: 5890000000,
     status: 'live',
     templateCategory: 'luxury',
     views: 8420,
@@ -412,37 +460,19 @@ export const createDraftShowroom = (): Showroom => {
       colorTemperature: 5000,
       raytracedShadows: true,
     },
-    floorMaterial: FLOOR_MATERIALS[0],
+    floorMaterial: FLOOR_MATERIALS.find((material) => material.id === 'brick-tile') ?? FLOOR_MATERIALS[0],
     publishData: null,
-    coverCarId: 'mercedes-c300-amg',
+    coverCarId: 'bmw-m8-2020',
     placedProducts: [
-      {
-        id: 'placed-mercedes-default',
-        productId: 'product-mercedes-c300-amg',
-        x: 1.7,
-        z: 1.5,
-        rotation: 0,
-        scale: 100,
-      },
-      {
-        id: 'placed-bmw-default',
-        productId: 'product-bmw-x5-xdrive40i',
-        x: 4.3,
-        z: 1.5,
-        rotation: 0,
-        scale: 100,
-      },
-      {
-        id: 'placed-vinfast-default',
-        productId: 'product-vinfast-vf8-plus',
-        x: 3,
-        z: 3.7,
-        rotation: 0,
-        scale: 100,
-      },
+      { id: 'placed-bmw-m8-hero', productId: 'product-bmw-m8-2020', x: 6.0, z: 4.0, rotation: 35, scale: 100 },
+      { id: 'placed-mercedes-c300', productId: 'product-mercedes-c300-amg', x: 2.2, z: 2.0, rotation: 22, scale: 98 },
+      { id: 'placed-bmw-x5', productId: 'product-bmw-x5-xdrive40i', x: 9.8, z: 2.0, rotation: -22, scale: 98 },
+      { id: 'placed-porsche-cayenne', productId: 'product-porsche-cayenne-gts', x: 2.2, z: 6.0, rotation: 18, scale: 98 },
+      { id: 'placed-vinfast-vf8', productId: 'product-vinfast-vf8-plus', x: 9.8, z: 6.0, rotation: -18, scale: 98 },
+      { id: 'placed-porsche-911', productId: 'product-porsche-911-carrera', x: 6.0, z: 1.6, rotation: 0, scale: 98 },
     ],
-    areaLimit: 30,
-    floorWidth: 6,
-    floorDepth: 5,
+    areaLimit: 100,
+    floorWidth: 12,
+    floorDepth: 8,
   };
 };

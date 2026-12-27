@@ -5,8 +5,8 @@ import type {
   AvatarOutfit,
   CommunicationStyle,
   FAQItem,
+  IntonationId,
   Receptionist,
-  ReceptionistLanguage,
   ScriptAction,
   VoiceId,
 } from '../types';
@@ -16,170 +16,195 @@ export interface AvatarTemplate {
   id: AvatarId;
   name: string;
   role: string;
+  gender: 'male' | 'female';
   modelId: AvatarModelId;
   outfit: AvatarOutfit;
   style: CommunicationStyle;
   voice: VoiceId;
+  intonation: IntonationId;
   greeting: string;
   description: string;
   badge: string;
 }
 
+/**
+ * 3 mẫu tiếp tân 3D điêu khắc trực tiếp từ ảnh người thật Việt Nam —
+ * kèm lời chào đọc đúng tên showroom doanh nghiệp.
+ */
 export const AVATAR_TEMPLATES: AvatarTemplate[] = [
   {
     id: 'host',
-    name: 'Amelia',
-    role: 'Tiếp tân cao cấp',
+    name: 'Minh Khang',
+    role: 'MC Nam ấm áp',
+    gender: 'male',
     modelId: 'host',
     outfit: {
       primary: COLORS.primary,
       accent: COLORS.accentLight,
-      skin: '#E8B89A',
-      hair: '#2B1B18',
-      brandLabel: 'SHOWSPACE',
+      skin: '#E6B89A',
+      hair: '#1A1614',
+      brandLabel: BUSINESS_NAME,
     },
-    style: 'luxury',
+    style: 'friendly',
     voice: 'southern-warm',
-    greeting: `Xin chào, tôi là Amelia — tiếp tân ảo của ${BUSINESS_NAME}. Mời bạn xem qua không gian trưng bày 3D và các mẫu xe nổi bật hôm nay.`,
-    description: 'Phong thái sang trọng, phù hợp showroom xe cao cấp.',
-    badge: 'Cao cấp',
-  },
-  {
-    id: 'guide',
-    name: 'Keller',
-    role: 'Hướng dẫn viên kỹ thuật',
-    modelId: 'guide',
-    outfit: {
-      primary: COLORS.tealDeep,
-      accent: COLORS.teal,
-      skin: '#D9A47E',
-      hair: '#1D2433',
-      brandLabel: 'SHOWSPACE',
-    },
-    style: 'professional',
-    voice: 'northern-pro',
-    greeting: `Chào bạn, tôi là Keller. Tôi sẽ dẫn bạn đi tham quan từng góc của showroom 3D và giải thích rõ thông số từng mẫu xe.`,
-    description: 'Chuyên nghiệp, thiên về thông số và dẫn xem xe.',
-    badge: 'Kỹ thuật',
+    intonation: 'inspiring',
+    greeting: `Xin chào quý khách thân mến! Chào mừng bạn đến với ${BUSINESS_NAME}. Tôi là Minh Khang, rất vui được đồng hành cùng bạn khám phá không gian trưng bày 3D đầy cảm hứng hôm nay!`,
+    description: 'Duyên dáng, gần gũi và truyền cảm như MC chuyên nghiệp.',
+    badge: 'Giọng Nam Studio',
   },
   {
     id: 'luma',
-    name: 'Luma',
-    role: 'Tư vấn thân thiện',
-    modelId: 'host',
+    name: 'Thanh Thảo',
+    role: 'Nữ Tiếp tân cao cấp',
+    gender: 'female',
+    modelId: 'luma',
     outfit: {
-      primary: COLORS.accent,
-      accent: COLORS.warmCream,
-      skin: '#F0C4A4',
-      hair: '#3A221C',
-      brandLabel: 'SHOWSPACE',
+      primary: COLORS.primaryDark,
+      accent: COLORS.accentLight,
+      skin: '#ECC1A5',
+      hair: '#1E1816',
+      brandLabel: BUSINESS_NAME,
     },
-    style: 'friendly',
-    voice: 'southern-warm',
-    greeting: `Chào bạn, mình là Luma. Bạn muốn mình giới thiệu mẫu xe nào trước? Mình có thể đặt lịch xem xe ngay cho bạn.`,
-    description: 'Gần gũi, nhanh chóng, hợp showroom doanh nghiệp trẻ.',
-    badge: 'Thân thiện',
+    style: 'luxury',
+    voice: 'northern-pro',
+    intonation: 'luxury',
+    greeting: `Chào mừng quý khách đến với ${BUSINESS_NAME}! Tôi là Thanh Thảo. Hãy để tôi cùng bạn khám phá không gian trưng bày sang trọng và tìm ra chiếc xe hoàn hảo nhất dành riêng cho bạn.`,
+    description: 'Thanh lịch, truyền cảm và sang trọng cho showroom xe cao cấp.',
+    badge: 'Giọng Nữ Studio',
   },
   {
-    id: 'atlas',
-    name: 'Atlas',
-    role: 'Chuyên gia hiệu năng',
+    id: 'guide',
+    name: 'Hoàng Nam',
+    role: 'Nam Tư vấn nhiệt huyết',
+    gender: 'male',
     modelId: 'guide',
     outfit: {
       primary: COLORS.navySlate,
-      accent: COLORS.accent,
-      skin: '#C98D68',
+      accent: COLORS.teal,
+      skin: '#DFAF8C',
       hair: '#141820',
-      brandLabel: 'SHOWSPACE',
-    },
-    style: 'professional',
-    voice: 'neutral',
-    greeting: `Xin chào, tôi là Atlas. Tôi sẵn sàng trình bày cấu hình, khả năng vận hành và khác biệt của từng mẫu xe trong showroom.`,
-    description: 'Đậm chất kỹ thuật, giọng trung tính.',
-    badge: 'Hiệu năng',
-  },
-  {
-    id: 'nova',
-    name: 'Nova',
-    role: 'Đại sứ năng động',
-    modelId: 'host',
-    outfit: {
-      primary: COLORS.primaryAccent,
-      accent: COLORS.accentLight,
-      skin: '#E3B08E',
-      hair: '#241A2B',
-      brandLabel: 'SHOWSPACE',
+      brandLabel: BUSINESS_NAME,
     },
     style: 'energetic',
     voice: 'energetic',
-    greeting: `Xin chào! Mình là Nova. Cùng khám phá showroom 3D cực thực của ${BUSINESS_NAME} nhé — mình có ưu đãi đang chờ bạn!`,
-    description: 'Trẻ trung, năng động, kể chuyện ưu đãi.',
-    badge: 'Năng động',
-  },
-  {
-    id: 'echo',
-    name: 'Echo',
-    role: 'Trợ lý song ngữ',
-    modelId: 'guide',
-    outfit: {
-      primary: COLORS.teal,
-      accent: COLORS.primary,
-      skin: '#DDAF8C',
-      hair: '#1A1F2E',
-      brandLabel: 'SHOWSPACE',
-    },
-    style: 'friendly',
-    voice: 'neutral',
-    greeting: `Hello, I'm Echo — your bilingual showroom host. Xin chào, tôi là Echo, trợ lý song ngữ của showroom.`,
-    description: 'Hỗ trợ tiếng Việt và tiếng Anh.',
-    badge: 'Song ngữ',
+    intonation: 'energetic',
+    greeting: `Chào mừng bạn đến với ${BUSINESS_NAME}! Mình là Hoàng Nam! Rất hào hứng được cùng bạn chiêm ngưỡng những tuyệt tác xe sang đỉnh cao và sẵn sàng chinh phục mọi cung đường!`,
+    description: 'Sôi nổi, nhiệt huyết và truyền năng lượng tích cực tới khách hàng.',
+    badge: 'Giọng Nam Studio',
   },
 ];
 
-export const VOICE_OPTIONS: { id: VoiceId; label: string; detail: string; sample: string }[] = [
+export interface VoiceOption {
+  id: VoiceId;
+  label: string;
+  gender: 'male' | 'female';
+  genderLabel: string;
+  detail: string;
+  badge?: string;
+  sample: string;
+}
+
+/** 6 chất giọng người thật thuần Tiếng Việt (3 Nam + 3 Nữ) đọc đúng tên showroom. */
+export const VOICE_OPTIONS: VoiceOption[] = [
   {
     id: 'southern-warm',
-    label: 'Miền Nam ấm',
-    detail: 'Nghe tự nhiên, gần gũi',
-    sample: 'Xin chào, mời bạn tham quan showroom 3D của chúng tôi.',
-  },
-  {
-    id: 'northern-pro',
-    label: 'Miền Bắc chuyên nghiệp',
-    detail: 'Rõ ràng, trang trọng',
-    sample: 'Chào bạn, tôi sẽ hỗ trợ bạn tìm hiểu các mẫu xe trưng bày.',
-  },
-  {
-    id: 'neutral',
-    label: 'Trung tính',
-    detail: 'Dễ nghe, phù hợp song ngữ',
-    sample: 'Welcome. Xin chào, tôi là trợ lý ảo của showroom.',
+    label: 'Nam MC Ấm Áp',
+    gender: 'male',
+    genderLabel: 'Nam',
+    detail: 'Duyên dáng, gần gũi, truyền cảm',
+    badge: 'Studio',
+    sample: `Xin chào quý khách thân mến! Chào mừng bạn đến với ${BUSINESS_NAME}. Tôi là Minh Khang, rất vui được đồng hành cùng bạn khám phá không gian trưng bày 3D đầy cảm hứng hôm nay!`,
   },
   {
     id: 'energetic',
-    label: 'Năng động',
-    detail: 'Nhanh, hứng khởi',
-    sample: 'Cùng khám phá showroom 3D tuyệt đẹp ngay nào!',
+    label: 'Nam Nhiệt Huyết',
+    gender: 'male',
+    genderLabel: 'Nam',
+    detail: 'Sôi nổi, mạnh mẽ, giàu năng lượng',
+    badge: 'Năng lượng',
+    sample: `Chào mừng bạn đến với ${BUSINESS_NAME}! Mình là Hoàng Nam! Rất hào hứng được cùng bạn chiêm ngưỡng những tuyệt tác xe sang đỉnh cao và sẵn sàng chinh phục mọi cung đường!`,
+  },
+  {
+    id: 'male-luxury',
+    label: 'Nam Lịch Lãm',
+    gender: 'male',
+    genderLabel: 'Nam',
+    detail: 'Trầm ấm, đĩnh đạc, xe sang',
+    sample: `Kính chào quý khách đã đến với ${BUSINESS_NAME}. Hãy cùng tôi cảm nhận vẻ đẹp tinh xảo và đẳng cấp vượt thời gian trong từng đường nét của mỗi mẫu xe tại đây.`,
+  },
+  {
+    id: 'northern-pro',
+    label: 'Nữ Sang Trọng',
+    gender: 'female',
+    genderLabel: 'Nữ',
+    detail: 'Thanh lịch, truyền cảm, đẳng cấp',
+    badge: 'Studio',
+    sample: `Chào mừng quý khách đến với ${BUSINESS_NAME}! Tôi là Thanh Thảo. Hãy để tôi cùng bạn khám phá không gian trưng bày sang trọng và tìm ra chiếc xe hoàn hảo nhất dành riêng cho bạn.`,
+  },
+  {
+    id: 'neutral',
+    label: 'Nữ Ngọt Ngào',
+    gender: 'female',
+    genderLabel: 'Nữ',
+    detail: 'Dịu dàng, thân thiện, dễ mến',
+    sample: `Dạ em chào anh chị đã ghé thăm ${BUSINESS_NAME} ạ! Anh chị cứ thoải mái dạo quanh không gian 3D, thích mẫu xe nào cứ chạm vào để em tư vấn tận tình ngay nhé!`,
+  },
+  {
+    id: 'female-energetic',
+    label: 'Nữ Năng Động',
+    gender: 'female',
+    genderLabel: 'Nữ',
+    detail: 'Tươi vui, trẻ trung, cuốn hút',
+    badge: 'Nổi bật',
+    sample: `Xin chào bạn! Chào mừng đến với ${BUSINESS_NAME}! Rất nhiều mẫu xe ấn tượng cùng ưu đãi lái thử đặc biệt trong tháng này đang chờ bạn khám phá ngay bây giờ!`,
+  },
+];
+
+/** 4 ngữ điệu giọng nói để chủ showroom chọn sắc thái truyền đạt. */
+export const INTONATION_OPTIONS: {
+  id: IntonationId;
+  label: string;
+  detail: string;
+  sample: string;
+}[] = [
+  {
+    id: 'inspiring',
+    label: 'Truyền cảm hứng',
+    detail: 'Ấm áp, sâu lắng, khơi gợi cảm xúc',
+    sample: `Tại ${BUSINESS_NAME}, một chiếc xe tuyệt vời không chỉ đưa bạn đi xa hơn, mà còn khơi nguồn cảm hứng cho mỗi ngày mới tràn đầy năng lượng!`,
+  },
+  {
+    id: 'energetic',
+    label: 'Nhiệt huyết & Sôi nổi',
+    detail: 'Nhanh nhẹn, hào hứng, khuấy động không khí',
+    sample: `Cùng khám phá ${BUSINESS_NAME} ngay hôm nay nào! Rất nhiều ưu đãi đặc biệt và trải nghiệm lái thử đỉnh cao đang chờ đón bạn!`,
+  },
+  {
+    id: 'luxury',
+    label: 'Sang trọng & Đĩnh đạc',
+    detail: 'Chậm rãi, trầm ấm, tôn vẻ đẳng cấp',
+    sample: `Kính mời quý khách cảm nhận sự tinh tế và đẳng cấp vượt thời gian trong không gian trưng bày của ${BUSINESS_NAME}.`,
+  },
+  {
+    id: 'warm',
+    label: 'Thân thiện & Duyên dáng',
+    detail: 'Gần gũi, vui vẻ như trò chuyện trực tiếp',
+    sample: `Chào bạn nha! Cứ tự nhiên đi dạo một vòng ${BUSINESS_NAME}, cần xem xe nào hay đặt lịch lái thử cứ nhắn mình lo hết cho nhé!`,
   },
 ];
 
 export const STYLE_OPTIONS: { id: CommunicationStyle; label: string; detail: string }[] = [
-  { id: 'professional', label: 'Chuyên nghiệp', detail: 'Ngắn gọn, đúng thông số' },
-  { id: 'friendly', label: 'Thân thiện', detail: 'Gần gũi, kể chuyện' },
-  { id: 'luxury', label: 'Sang trọng', detail: 'Tinh tế, cao cấp' },
-  { id: 'energetic', label: 'Năng động', detail: 'Nhanh, tạo hứng thú' },
-];
-
-export const LANGUAGE_OPTIONS: { id: ReceptionistLanguage; label: string }[] = [
-  { id: 'vi', label: 'Tiếng Việt' },
-  { id: 'en', label: 'English' },
+  { id: 'friendly', label: 'Thân thiện', detail: 'Gần gũi, dễ tạo thiện cảm' },
+  { id: 'energetic', label: 'Nhiệt huyết', detail: 'Hào hứng, truyền cảm hứng' },
+  { id: 'luxury', label: 'Sang trọng', detail: 'Tinh tế, đẳng cấp' },
+  { id: 'professional', label: 'Chuyên nghiệp', detail: 'Rõ ràng, đáng tin cậy' },
 ];
 
 export const ACTION_PRESETS: ScriptAction[] = [
-  { id: 'tour', label: 'Dẫn xem xe 3D', type: 'tour', enabled: true },
-  { id: 'booking', label: 'Mở form đặt lịch', type: 'booking', enabled: true },
+  { id: 'tour', label: 'Giới thiệu các mẫu xe', type: 'tour', enabled: true },
+  { id: 'booking', label: 'Mời khách đặt lịch xem xe', type: 'booking', enabled: true },
   { id: 'qr', label: 'Gửi mã QR showroom', type: 'qr', enabled: false },
-  { id: 'promotion', label: 'Giới thiệu ưu đãi', type: 'promotion', enabled: false },
+  { id: 'promotion', label: 'Thông báo ưu đãi tháng này', type: 'promotion', enabled: true },
 ];
 
 export const OUTFIT_SWATCHES = [
@@ -189,12 +214,41 @@ export const OUTFIT_SWATCHES = [
   COLORS.tealDeep,
   COLORS.navySlate,
   COLORS.success,
-  COLORS.warning,
-  COLORS.creamSand,
 ];
 
 export const getAvatarTemplate = (id?: AvatarId | null): AvatarTemplate =>
   AVATAR_TEMPLATES.find((item) => item.id === id) ?? AVATAR_TEMPLATES[0];
+
+/** Ghép đúng tên showroom thực tế của doanh nghiệp (HosapiTech Đà Nẵng) vào lời thoại. */
+export const applyBusinessName = (text: string, businessName: string = BUSINESS_NAME): string => {
+  const target = (businessName || BUSINESS_NAME).trim();
+  return text
+    .replace(/ShowSpace Auto Gallery Hà Nội/gi, target)
+    .replace(/ShowSpace 3D Atelier Hà Nội/gi, target)
+    .replace(/ShowSpace Auto Gallery/gi, target)
+    .replace(/ShowSpace Atelier/gi, target)
+    .replace(/\bShowSpace\b/g, target)
+    .split(BUSINESS_NAME)
+    .join(target);
+};
+
+/** Đảm bảo tiếp tân Nam luôn dùng Giọng Nam và tiếp tân Nữ luôn dùng Giọng Nữ. */
+export const ensureVoiceMatchesAvatar = (voice: VoiceId | undefined, avatarId?: AvatarId | null): VoiceId => {
+  const template = getAvatarTemplate(avatarId);
+  const found = VOICE_OPTIONS.find((item) => item.id === voice);
+  if (found && found.gender === template.gender) return found.id;
+  return template.voice;
+};
+
+export const getVoicesForGender = (gender: 'male' | 'female'): VoiceOption[] =>
+  VOICE_OPTIONS.filter((item) => item.gender === gender);
+
+export const getDoorPosition = (floorWidth = 6, floorDepth = 5): { x: number; z: number } => ({
+  x: Math.max(0.5, floorWidth / 2),
+  z: Math.min(0.4, Math.max(0, floorDepth * 0.08)),
+});
+
+export const DEFAULT_DOOR_POSITION = getDoorPosition();
 
 const asString = (value: unknown, fallback: string): string =>
   typeof value === 'string' ? value : fallback;
@@ -202,7 +256,6 @@ const asString = (value: unknown, fallback: string): string =>
 const asBool = (value: unknown, fallback: boolean): boolean =>
   typeof value === 'boolean' ? value : fallback;
 
-/** Mục 13: dữ liệu lưu cũ có thể thiếu field → normalize mọi mảng/string. */
 export const normalizeReceptionist = (value: unknown): Receptionist | null => {
   if (!value || typeof value !== 'object') return null;
   const source = value as Partial<Receptionist>;
@@ -216,8 +269,8 @@ export const normalizeReceptionist = (value: unknown): Receptionist | null => {
         .filter((item): item is FAQItem => !!item && typeof item === 'object')
         .map((item) => ({
           id: asString(item.id, `faq-${Date.now()}`),
-          question: asString(item.question, ''),
-          answer: asString(item.answer, ''),
+          question: applyBusinessName(asString(item.question, ''), BUSINESS_NAME),
+          answer: applyBusinessName(asString(item.answer, ''), BUSINESS_NAME),
         }))
     : [];
 
@@ -230,6 +283,9 @@ export const normalizeReceptionist = (value: unknown): Receptionist | null => {
       }))
     : ACTION_PRESETS.map((item) => ({ ...item }));
 
+  const rawBrandLabel = asString(outfitSource.brandLabel, template.outfit.brandLabel);
+  const rawGreeting = asString(source.greeting, template.greeting) || template.greeting;
+
   return {
     id,
     name: asString(source.name, template.name) || template.name,
@@ -239,17 +295,19 @@ export const normalizeReceptionist = (value: unknown): Receptionist | null => {
       accent: asString(outfitSource.accent, template.outfit.accent),
       skin: asString(outfitSource.skin, template.outfit.skin),
       hair: asString(outfitSource.hair, template.outfit.hair),
-      brandLabel: asString(outfitSource.brandLabel, template.outfit.brandLabel),
+      brandLabel: applyBusinessName(rawBrandLabel, BUSINESS_NAME),
     },
-    voice: (source.voice ?? template.voice) as VoiceId,
+    voice: ensureVoiceMatchesAvatar(source.voice as VoiceId | undefined, template.id),
+    intonation: (source.intonation ?? template.intonation) as IntonationId,
     style: (source.style ?? template.style) as CommunicationStyle,
-    language: (source.language ?? 'vi') as ReceptionistLanguage,
-    greeting: asString(source.greeting, template.greeting) || template.greeting,
+    language: source.language === 'en' ? 'en' : 'vi',
+    customPhotoUri: typeof source.customPhotoUri === 'string' ? source.customPhotoUri : undefined,
+    greeting: applyBusinessName(rawGreeting, BUSINESS_NAME),
     faq,
     actions,
     position: {
-      x: typeof source.position?.x === 'number' ? source.position.x : 2.4,
-      z: typeof source.position?.z === 'number' ? source.position.z : 3.6,
+      x: typeof source.position?.x === 'number' ? source.position.x : DEFAULT_DOOR_POSITION.x,
+      z: typeof source.position?.z === 'number' ? source.position.z : DEFAULT_DOOR_POSITION.z,
     },
     attachedToShowroomId:
       typeof source.attachedToShowroomId === 'string' ? source.attachedToShowroomId : null,
@@ -259,32 +317,37 @@ export const normalizeReceptionist = (value: unknown): Receptionist | null => {
   };
 };
 
-export const createReceptionist = (templateId: AvatarId = 'host'): Receptionist => {
+export const createReceptionist = (
+  templateId: AvatarId = 'host',
+  businessName: string = BUSINESS_NAME
+): Receptionist => {
   const template = getAvatarTemplate(templateId);
   const now = new Date().toISOString();
+  const realBusiness = (businessName || BUSINESS_NAME).trim();
   return {
     id: `receptionist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: template.name,
     avatarId: template.id,
-    outfit: { ...template.outfit },
+    outfit: { ...template.outfit, brandLabel: realBusiness },
     voice: template.voice,
+    intonation: template.intonation,
     style: template.style,
-    language: template.id === 'echo' ? 'en' : 'vi',
-    greeting: template.greeting,
+    language: 'vi',
+    greeting: applyBusinessName(template.greeting, realBusiness),
     faq: [
       {
         id: `faq-${Date.now()}-1`,
-        question: 'Showroom này có những mẫu xe nào?',
-        answer: 'Chúng tôi đang trưng bày Mercedes-Benz C300 AMG, BMW X5 và VinFast VF8 Plus dưới dạng mô hình 3D tương tác.',
+        question: `${realBusiness} hiện có ưu đãi gì nổi bật?`,
+        answer: `Trong tháng này ${realBusiness} có ưu đãi đặc biệt và hỗ trợ lái thử miễn phí cho mọi khách đặt lịch trước!`,
       },
       {
         id: `faq-${Date.now()}-2`,
         question: 'Tôi có thể đặt lịch xem xe trực tiếp không?',
-        answer: 'Có. Chạm vào nút “Đặt lịch” trong showroom, đội ngũ của chúng tôi sẽ xác nhận ngay.',
+        answer: `Dạ hoàn toàn được! Bạn chỉ cần nhấn nút Đặt lịch, đội ngũ ${realBusiness} sẽ xác nhận ngay lập tức.`,
       },
     ],
     actions: ACTION_PRESETS.map((item) => ({ ...item })),
-    position: { x: 2.4, z: 3.6 },
+    position: { ...DEFAULT_DOOR_POSITION },
     attachedToShowroomId: null,
     published: false,
     createdAt: now,

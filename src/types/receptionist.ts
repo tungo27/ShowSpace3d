@@ -3,9 +3,18 @@
 export type AvatarId = 'host' | 'guide' | 'luma' | 'atlas' | 'nova' | 'echo';
 
 /** modelId chỉ định file GLB nội bộ dùng để render 3D thật. */
-export type AvatarModelId = 'host' | 'guide';
+export type AvatarModelId = 'host' | 'guide' | 'luma' | 'atlas' | 'nova' | 'echo';
 
-export type VoiceId = 'southern-warm' | 'northern-pro' | 'neutral' | 'energetic';
+export type VoiceId =
+  | 'southern-warm'
+  | 'energetic'
+  | 'male-luxury'
+  | 'northern-pro'
+  | 'neutral'
+  | 'female-energetic';
+
+/** Ngữ điệu truyền đạt của giọng nói tiếp tân. */
+export type IntonationId = 'inspiring' | 'energetic' | 'luxury' | 'warm';
 
 export type CommunicationStyle = 'professional' | 'friendly' | 'luxury' | 'energetic';
 
@@ -41,7 +50,11 @@ export interface Receptionist {
   avatarId: AvatarId;
   outfit: AvatarOutfit;
   voice: VoiceId;
+  /** Ngữ điệu giọng nói do doanh nghiệp chọn (truyền cảm hứng / nhiệt huyết / sang trọng / thân thiện). */
+  intonation?: IntonationId;
   style: CommunicationStyle;
+  /** URI ảnh người thật do doanh nghiệp tải lên (nếu tự tạo tiếp tân từ ảnh riêng). */
+  customPhotoUri?: string;
   language: ReceptionistLanguage;
   greeting: string;
   faq: FAQItem[];

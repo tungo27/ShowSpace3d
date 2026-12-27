@@ -30,7 +30,7 @@ const Chip = ({ label, active = false, onPress, icon, tone = 'filter', count, st
         variant="body"
         style={{
           color: active ? COLORS.onPrimary : COLORS.textPrimary,
-          fontFamily: 'Inter_600SemiBold',
+          fontFamily: 'OpenSans_600SemiBold',
           fontSize: 12.5,
           lineHeight: 17,
         }}

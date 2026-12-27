@@ -1,24 +1,44 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import Model3DViewer from '../components/viewport/Model3DViewer';
+import MultiCarShowroom3D from '../components/viewport/MultiCarShowroom3D';
+import PlacedFurnitureScene from '../components/viewport/PlacedFurnitureScene';
 import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
 import { HotspotPin } from '../components/viewport/HotspotPin';
 import AppButton from '../components/ui/AppButton';
 import AppText from '../components/ui/AppText';
 import { StatusChip } from '../components/ui/Chip';
-import Avatar3D from '../components/avatar/Avatar3D';
+import ReceptionistCompanion from '../components/avatar/ReceptionistCompanion';
+import {
+  AVATAR_TEMPLATES,
+  VOICE_OPTIONS,
+  applyBusinessName,
+  ensureVoiceMatchesAvatar,
+  getAvatarTemplate,
+} from '../data/receptionistAvatars';
+import { getAvatarModelAsset } from '../data/avatarModels';
+import { getCarStudioImage } from '../data/showroomImages';
 import { COLORS, GLASS, RADIUS, SHADOWS, SPACING } from '../theme';
-import { FLOOR_MATERIALS, MOCK_CARS, SHOWROOM_TEMPLATES } from '../data/mockData';
+import { BUSINESS_NAME, FLOOR_MATERIALS, MOCK_CARS, SHOWROOM_TEMPLATES } from '../data/mockData';
+import { loadBusinessProfile } from '../data/businessProfile';
 import type { RootStackParamList } from '../types';
 import { useShowroom } from '../store/showroomStore';
 import { useProducts } from '../store/productStore';
 import { useReceptionist } from '../store/receptionistStore';
-import { speakText, stopSpeaking } from '../data/speech';
+import { speakReceptionist, stopReceptionistAudio } from '../data/receptionistAudio';
+import { useLanguage } from '../store/languageStore';
+import {
+  getAskLabel,
+  getAskPlaceholder,
+  getGreeting,
+  getProductSpeech,
+  getReceptionistAnswer,
+  SUGGESTED_QUESTIONS,
+} from '../data/receptionistI18n';
 import { formatPrice } from '../utils/format';
 import { buildShowroomShareUrl } from '../utils/shareUrl';
 import { normalizeProductInfo } from '../utils/normalizeShowroom';
@@ -42,8 +62,13 @@ const ShowroomPreviewScreen = () => {
   const { width, height } = useWindowDimensions();
   const { showroom, published } = useShowroom();
   const { products } = useProducts();
-  const { getAttachedTo } = useReceptionist();
+  const { getAttachedTo, receptionists } = useReceptionist();
+  const { language, toggleLanguage } = useLanguage();
+  const [businessName, setBusinessName] = useState(BUSINESS_NAME);
   const [speaking, setSpeaking] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askText, setAskText] = useState('');
+  const [chat, setChat] = useState<{ role: 'you' | 'host'; text: string }[]>([]);
 
   const { showroomId, name } = route.params ?? {};
   // Showroom đã xuất bản có snapshot đầy đủ tại thời điểm publish → ưu tiên snapshot
@@ -56,9 +81,63 @@ const ShowroomPreviewScreen = () => {
     getAttachedTo(showroomId ?? showroom.id) ??
     getAttachedTo(publishedItem?.sourceShowroomId) ??
     getAttachedTo(publishedItem?.id) ??
+    receptionists.find((item) => item.published) ??
     null;
 
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    let active = true;
+    loadBusinessProfile()
+      .then((profile) => {
+        if (active && profile.businessName) setBusinessName(profile.businessName);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      stopReceptionistAudio();
+    };
+  }, []);
+
+  const isDefaultTemplateGreeting = (text: string) =>
+    AVATAR_TEMPLATES.some(
+      (item) => applyBusinessName(item.greeting, businessName).trim() === text.trim()
+    );
+
+  /** Mọi câu nói của tiếp tân: ưu tiên giọng phòng thu người thật khớp giới tính đọc đúng tên showroom doanh nghiệp. */
+  const activeLang = receptionist?.language === 'en' || language === 'en' ? 'en' : 'vi';
+
+  const say = (text: string, allowStudioGreeting = false) => {
+    setSpeaking(true);
+    const matchedVoice = ensureVoiceMatchesAvatar(receptionist?.voice, receptionist?.avatarId);
+    void speakReceptionist(
+      text,
+      activeLang,
+      matchedVoice,
+      {
+        onDone: () => setSpeaking(false),
+        onError: () => setSpeaking(false),
+      },
+      receptionist?.intonation ?? 'inspiring',
+      {
+        useStudioGreeting:
+          activeLang === 'vi' && allowStudioGreeting && isDefaultTemplateGreeting(text),
+        businessName,
+      }
+    );
+  };
+
+  const handleAsk = (question?: string) => {
+    const q = (question ?? askText).trim();
+    if (!q) return;
+    const answer = getReceptionistAnswer(q, activeLang, businessName);
+    setChat((prev) => [...prev, { role: 'you', text: q }, { role: 'host', text: answer }]);
+    say(answer, false);
+    setAskText('');
+  };
+
+  const handleProductAsk = (item: { name: string; price: number; segment?: string }) => {
+    if (!receptionist) return;
+    say(getProductSpeech(item, activeLang, businessName), false);
+  };
 
   // Mục 13: normalize trước khi đọc — bản nháp cũ có thể thiếu segment/features.
   const productInfo = normalizeProductInfo(source.productInfo);
@@ -89,6 +168,7 @@ const ShowroomPreviewScreen = () => {
       footprint: product?.footprint ?? 0,
       segment: product?.segment ?? 'Trưng bày',
       accentColor: product?.accentColor ?? COLORS.metalMid,
+      coverCarId: product?.coverCarId ?? coverCarId,
       placement,
     };
   });
@@ -189,15 +269,41 @@ const ShowroomPreviewScreen = () => {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
       >
         <View style={styles.previewCard}>
-          <Viewport3DContainer height={viewportHeight} showGrid gridOpacity={0.85} neon={false}>
-            <View style={[StyleSheet.absoluteFill, styles.carSlot]} pointerEvents="box-none">
-              <Model3DViewer
-                carId={coverCarId}
-                modelUri={source.model3D?.modelUri}
-                height={viewportHeight - 48}
-                autoRotate
-              />
-            </View>
+          <Viewport3DContainer
+            height={viewportHeight}
+            showGrid={false}
+            neon={false}
+            environment="showroom"
+            templateCategory={showcaseItems.length >= 4 ? 'luxury' : template.category}
+            floorColor={floorMaterial?.swatch}
+            luxIntensity={lighting?.luxIntensity}
+            colorTemperature={lighting?.colorTemperature}
+            raytracedShadows={lighting?.raytracedShadows}
+          >
+            <PlacedFurnitureScene
+              items={(source.furniture ?? []).filter((item) => item.id !== 'turntable-4m')}
+              height={viewportHeight}
+              layer="back"
+            />
+            <MultiCarShowroom3D
+              cars={
+                showcaseItems.length > 0
+                  ? showcaseItems.map((item) => ({
+                      id: item.id,
+                      carId: item.coverCarId,
+                      modelUri: source.model3D?.modelUri,
+                      rotation: item.placement.rotation,
+                    }))
+                  : [{ id: 'cover-car', carId: coverCarId, modelUri: source.model3D?.modelUri }]
+              }
+              height={viewportHeight}
+              interactive
+            />
+            <PlacedFurnitureScene
+              items={(source.furniture ?? []).filter((item) => item.id !== 'turntable-4m')}
+              height={viewportHeight}
+              layer="front"
+            />
 
             <View style={styles.viewportTop}>
               <GlassHUD dark>
@@ -213,20 +319,13 @@ const ShowroomPreviewScreen = () => {
             </View>
 
             {receptionist ? (
-              <View style={styles.receptionistOverlay} pointerEvents="box-none">
-                <View style={styles.receptionistMini}>
-                  <Avatar3D
-                    outfit={receptionist.outfit}
-                    size={56}
-                    interactive={false}
-                    speaking={speaking}
-                    showWaveform={false}
-                  />
-                </View>
-                <View style={styles.receptionistCopy}>
-                  <HUDText style={styles.receptionistName}>{receptionist.name}</HUDText>
-                  <HUDText style={styles.receptionistRole}>TIẾP TÂN ẢO 3D</HUDText>
-                </View>
+              <View style={styles.companionSlot} pointerEvents="box-none">
+                <ReceptionistCompanion
+                  receptionist={receptionist}
+                  language={language}
+                  speaking={speaking}
+                  onAsk={() => setAskOpen(true)}
+                />
               </View>
             ) : null}
 
@@ -235,20 +334,41 @@ const ShowroomPreviewScreen = () => {
                 accessibilityRole="button"
                 onPress={() => {
                   if (speaking) {
-                    stopSpeaking();
+                    stopReceptionistAudio();
                     setSpeaking(false);
                     return;
                   }
-                  setSpeaking(true);
-                  speakText(receptionist.greeting, receptionist.voice, {
-                    onDone: () => setSpeaking(false),
-                    onError: () => setSpeaking(false),
-                  });
+                  say(getGreeting(receptionist.avatarId, activeLang, receptionist.greeting, businessName), true);
                 }}
                 style={({ pressed }) => [styles.listenPill, pressed && styles.pressed]}
               >
                 <Ionicons name={speaking ? 'volume-high-outline' : 'play-outline'} size={12} color={COLORS.onPrimary} />
-                <HUDText style={styles.listenText}>{speaking ? 'Đang chào…' : 'Nghe tiếp tân chào'}</HUDText>
+                <HUDText style={styles.listenText}>
+                  {speaking ? (activeLang === 'en' ? 'Speaking…' : 'Đang nói…') : activeLang === 'en' ? 'Listen' : 'Nghe chào'}
+                </HUDText>
+              </Pressable>
+            ) : null}
+
+            {receptionist ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={activeLang === 'en' ? 'Switch receptionist language' : 'Đổi ngôn ngữ tiếp tân'}
+                onPress={toggleLanguage}
+                style={({ pressed }) => [styles.askPill, { right: 108 }, pressed && styles.pressed]}
+              >
+                <Ionicons name="globe-outline" size={12} color={COLORS.onPrimary} />
+                <HUDText style={styles.listenText}>{activeLang.toUpperCase()}</HUDText>
+              </Pressable>
+            ) : null}
+
+            {receptionist ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAskOpen(true)}
+                style={({ pressed }) => [styles.askPill, pressed && styles.pressed]}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={12} color={COLORS.onPrimary} />
+                <HUDText style={styles.listenText}>{getAskLabel(activeLang)}</HUDText>
               </Pressable>
             ) : null}
 
@@ -297,9 +417,11 @@ const ShowroomPreviewScreen = () => {
               <AppText variant="section" style={styles.cardTitle}>Tiếp tân ảo trong showroom</AppText>
               <StatusChip label="ĐANG HOẠT ĐỘNG" tone="teal" icon="person-outline" />
             </View>
-            <AppText variant="cardTitle" style={styles.showroomName}>{receptionist.name}</AppText>
+            <AppText variant="cardTitle" style={styles.showroomName}>
+              {receptionist.name} • {VOICE_OPTIONS.find((v) => v.id === receptionist.voice)?.label ?? 'Giọng Tiếng Việt'}
+            </AppText>
             <AppText variant="caption" style={styles.workshop} numberOfLines={2}>
-              “{receptionist.greeting}”
+              “{applyBusinessName(receptionist.greeting, businessName)}”
             </AppText>
             <AppText variant="micro" style={styles.receptionistMeta}>
               {receptionist.faq.length} câu FAQ • {receptionist.actions.filter((item) => item.enabled).length} hành động đặc biệt • vị trí ({receptionist.position.x.toFixed(1)}m, {receptionist.position.z.toFixed(1)}m)
@@ -354,27 +476,35 @@ const ShowroomPreviewScreen = () => {
               />
             </View>
             {showcaseItems.map((item, index) => (
-              <View key={item.id} style={styles.showcaseRow}>
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Hỏi tiếp tân về ${item.name}`}
+                onPress={() => handleProductAsk(item)}
+                style={({ pressed }) => [styles.showcaseRow, pressed && styles.pressed]}
+              >
                 <View
-                  style={[styles.showcaseIndex, { borderColor: item.accentColor }]}
+                  style={[styles.showcaseIndex, { borderColor: item.accentColor, overflow: 'hidden', width: 46, height: 34 }]}
                 >
-                  <AppText variant="micro" style={styles.showcaseIndexText}>
-                    {String(index + 1).padStart(2, '0')}
-                  </AppText>
+                  <Image
+                    source={getCarStudioImage(item.coverCarId)}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={styles.showcaseInfo}>
                   <AppText variant="caption" style={styles.showcaseName} numberOfLines={1}>
                     {item.name}
                   </AppText>
                   <AppText variant="micro" style={styles.showcaseMeta}>
-                    {item.segment} • {item.footprint}m² • xoay{' '}
-                    {Math.round(item.placement.rotation)}° • tỷ lệ {item.placement.scale}%
+                    {item.segment} • {item.footprint}m² • chạm để hỏi tiếp tân
                   </AppText>
                 </View>
                 <AppText variant="caption" style={styles.showcasePrice}>
                   {formatPrice(item.price)}
                 </AppText>
-              </View>
+                <Ionicons name="volume-medium-outline" size={13} color={COLORS.primary} />
+              </Pressable>
             ))}
           </View>
         ) : null}
@@ -428,6 +558,103 @@ const ShowroomPreviewScreen = () => {
           Xem trước không làm thay đổi hồ sơ showroom.
         </AppText>
       </ScrollView>
+
+      <Modal
+        visible={askOpen && !!receptionist}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { stopReceptionistAudio(); setSpeaking(false); setAskOpen(false); }}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 14 }]}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHost}>
+                {receptionist ? (
+                  <View style={{ width: 48, height: 48, borderRadius: 24, overflow: 'hidden', backgroundColor: COLORS.viewport3DBg }}>
+                    <Image
+                      source={getAvatarModelAsset(getAvatarTemplate(receptionist.avatarId).modelId).photoImage}
+                      style={{ width: '100%', height: '100%' }}
+                      resizeMode="cover"
+                    />
+                  </View>
+                ) : null}
+                <View>
+                  <AppText variant="cardTitle" style={styles.modalTitle}>
+                    {receptionist?.name ?? `Tiếp tân ${businessName}`}
+                  </AppText>
+                  <AppText variant="micro" style={styles.modalStatus}>
+                    {speaking ? 'Đang nói…' : 'Sẵn sàng hỗ trợ'}
+                  </AppText>
+                </View>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+                onPress={() => { stopReceptionistAudio(); setSpeaking(false); setAskOpen(false); }}
+                style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
+              >
+                <Ionicons name="close" size={17} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestRow}>
+              {SUGGESTED_QUESTIONS[activeLang].map((question) => (
+                <Pressable
+                  key={question}
+                  accessibilityRole="button"
+                  onPress={() => handleAsk(question)}
+                  style={({ pressed }) => [styles.suggestChip, pressed && styles.pressed]}
+                >
+                  <AppText variant="micro" style={styles.suggestText}>
+                    {question}
+                  </AppText>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <ScrollView style={styles.chatList} showsVerticalScrollIndicator={false}>
+              {chat.length === 0 ? (
+                <AppText variant="caption" align="center" style={styles.chatEmpty}>
+                  {activeLang === 'en'
+                    ? `Ask me about pricing, warranty, or booking a test drive at ${businessName}.`
+                    : `Hỏi tôi về giá xe, bảo hành hay đặt lịch lái thử tại ${businessName}.`}
+                </AppText>
+              ) : (
+                chat.map((item, index) => (
+                  <View
+                    key={`${index}-${item.text}`}
+                    style={[styles.chatBubble, item.role === 'you' ? styles.chatYou : styles.chatHost]}
+                  >
+                    <AppText variant="caption" style={[styles.chatText, item.role === 'you' && styles.chatTextYou]}>
+                      {item.text}
+                    </AppText>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+
+            <View style={styles.askInputRow}>
+              <TextInput
+                value={askText}
+                onChangeText={setAskText}
+                placeholder={getAskPlaceholder(activeLang)}
+                placeholderTextColor="#6B7280"
+                style={styles.askInput}
+                onSubmitEditing={() => handleAsk()}
+                returnKeyType="send"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={getAskLabel(language)}
+                onPress={() => handleAsk()}
+                style={({ pressed }) => [styles.askSend, pressed && styles.pressed]}
+              >
+                <Ionicons name="send" size={15} color={COLORS.onPrimary} />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -578,7 +805,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
   },
   fabPrimaryText: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 13,
     color: COLORS.onPrimary,
     marginLeft: 7,
@@ -595,7 +822,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   fabSecondaryText: {
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 13,
     color: COLORS.primary,
     marginLeft: 7,
@@ -641,6 +868,52 @@ const styles = StyleSheet.create({
   },
   listenText: { marginLeft: 4, fontSize: 8.5 },
   receptionistMeta: { marginTop: 6, fontSize: 9, lineHeight: 13, color: COLORS.textSecondary },
+  langButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 6,
+    borderRadius: RADIUS.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surfaceSubtle,
+  },
+  langText: { fontSize: 9, fontFamily: 'OpenSans_700Bold', color: COLORS.primary },
+  companionSlot: { position: 'absolute', left: 8, bottom: 34, zIndex: 4 },
+  askPill: {
+    position: 'absolute', right: 10, bottom: 82, zIndex: 4, flexDirection: 'row', alignItems: 'center',
+    borderRadius: RADIUS.pill, backgroundColor: COLORS.primary, paddingHorizontal: 9, paddingVertical: 6,
+  },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,14,26,0.6)', justifyContent: 'flex-end' },
+  modalSheet: {
+    maxHeight: '82%', backgroundColor: COLORS.background,
+    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card,
+    paddingHorizontal: SPACING.screenPadding, paddingTop: 14,
+  },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  modalHost: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  modalTitle: { fontSize: 14, lineHeight: 19 },
+  modalStatus: { marginTop: 2, fontSize: 8.5, color: COLORS.tealDeep },
+  modalClose: {
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  suggestRow: { gap: 6, paddingVertical: 4 },
+  suggestChip: {
+    paddingHorizontal: 10, paddingVertical: 7, borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.warmCream, borderWidth: 1, borderColor: '#E8CBAE',
+  },
+  suggestText: { fontSize: 9.5, color: COLORS.navySlate },
+  chatList: { maxHeight: 240, marginTop: 8 },
+  chatEmpty: { marginTop: 28, paddingHorizontal: 24, lineHeight: 16, color: COLORS.textSecondary },
+  chatBubble: { maxWidth: '86%', padding: 10, borderRadius: RADIUS.card, marginBottom: 8 },
+  chatHost: { alignSelf: 'flex-start', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderAlt },
+  chatYou: { alignSelf: 'flex-end', backgroundColor: COLORS.primary },
+  chatText: { fontSize: 11, lineHeight: 16 },
+  chatTextYou: { color: COLORS.onPrimary },
+  askInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 10 },
+  askInput: {
+    flex: 1, minHeight: 46, borderRadius: RADIUS.input, borderWidth: 1, borderColor: COLORS.creamSand,
+    backgroundColor: COLORS.surface, paddingHorizontal: 12, fontSize: 13, color: COLORS.textPrimary,
+  },
+  askSend: {
+    width: 46, height: 46, borderRadius: RADIUS.input, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.accent,
+  },
 });
 
 export default ShowroomPreviewScreen;

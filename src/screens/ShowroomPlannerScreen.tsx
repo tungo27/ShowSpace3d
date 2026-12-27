@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -14,7 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import AppText from '../components/ui/AppText';
 import AppButton from '../components/ui/AppButton';
 import ProgressBar from '../components/ui/ProgressBar';
-import CarIllustration from '../components/viewport/CarIllustration';
+import Model3DViewer from '../components/viewport/Model3DViewer';
+import { getCarStudioImage } from '../data/showroomImages';
 import { StatusChip } from '../components/ui/Chip';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { PlacedProduct, Product3D, RootStackParamList } from '../types';
@@ -117,11 +119,10 @@ const DraggableMarker = ({
       ]}
     >
       <View style={styles.markerCar} pointerEvents="none">
-        <CarIllustration
-          width={42}
-          height={22}
-          bodyColor={product?.accentColor ?? COLORS.carSilver}
-          accentColor={selected ? COLORS.accentLight : COLORS.teal}
+        <Image
+          source={getCarStudioImage(product?.coverCarId)}
+          style={styles.markerImage}
+          resizeMode="cover"
         />
       </View>
       <AppText variant="micro" style={styles.markerLabel} numberOfLines={1}>
@@ -441,6 +442,16 @@ const ShowroomPlannerScreen = () => {
               </Pressable>
             </View>
 
+            <View style={styles.selectedPreview3D}>
+              <Model3DViewer
+                carId={selectedProduct.coverCarId}
+                modelUri={selectedProduct.modelUri}
+                height={146}
+                autoRotate={false}
+                cameraOrbit={`${Math.round(selectedPlacement.rotation)}deg 72deg auto`}
+              />
+            </View>
+
             <View style={styles.controlRow}>
               <Pressable
                 accessibilityRole="button"
@@ -552,10 +563,10 @@ const ShowroomPlannerScreen = () => {
             return (
               <View key={product.id} style={styles.trayRow}>
                 <View style={styles.trayThumb}>
-                  <Ionicons
-                    name="car-sport-outline"
-                    size={20}
-                    color={product.accentColor}
+                  <Image
+                    source={getCarStudioImage(product.coverCarId)}
+                    style={styles.trayThumbImage}
+                    resizeMode="cover"
                   />
                 </View>
                 <View style={styles.trayInfo}>
@@ -712,7 +723,8 @@ const styles = StyleSheet.create({
     ...SHADOWS.neonBorderStyle,
   },
   markerSelected: { borderWidth: 2.5, ...SHADOWS.orangeGlowStyle },
-  markerCar: { alignItems: 'center', justifyContent: 'center' },
+  markerCar: { alignItems: 'center', justifyContent: 'center', width: 40, height: 24, borderRadius: 6, overflow: 'hidden' },
+  markerImage: { width: '100%', height: '100%' },
   markerLabel: {
     marginTop: 1,
     fontSize: 7,
@@ -763,6 +775,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.errorContainer,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  selectedPreview3D: {
+    marginTop: 10,
+    borderRadius: RADIUS.button,
+    overflow: 'hidden',
+    backgroundColor: COLORS.viewport3DBg,
+    borderWidth: 1,
+    borderColor: COLORS.neonTeal,
   },
   controlRow: { flexDirection: 'row', gap: 6, marginTop: 10 },
   controlButton: {
@@ -815,15 +835,15 @@ const styles = StyleSheet.create({
     ...SHADOWS.cardStyle,
   },
   trayThumb: {
-    width: 44,
+    width: 58,
     height: 44,
     borderRadius: RADIUS.buttonSmall,
     backgroundColor: COLORS.viewport3DBg,
     borderWidth: 1,
     borderColor: COLORS.neonTeal,
-    alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'hidden',
   },
+  trayThumbImage: { width: '100%', height: '100%' },
   trayInfo: { flex: 1, paddingHorizontal: 9 },
   trayName: { fontSize: 11.5, lineHeight: 15 },
   trayMeta: { marginTop: 2, fontSize: 8.5, lineHeight: 12 },

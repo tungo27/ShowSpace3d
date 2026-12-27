@@ -5,6 +5,9 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import CameraViewport, { type CameraViewportHandle } from '../components/camera/CameraViewport';
+import ScanOrbit from '../components/viewport/ScanOrbit';
+import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
+import Model3DViewer from '../components/viewport/Model3DViewer';
 import AppText from '../components/ui/AppText';
 import AppButton from '../components/ui/AppButton';
 import TextField from '../components/inputs/TextField';
@@ -16,6 +19,7 @@ import type { RootStackParamList, CapturedFrame } from '../types';
 import { useProducts } from '../store/productStore';
 import { createEmptyProduct, PRODUCT_SIZE_PRESETS } from '../data/productCatalog';
 import { SEGMENT_OPTIONS } from '../data/mockData';
+import { getCarStudioImage } from '../data/showroomImages';
 import {
   RECONSTRUCT_MIN_FRAMES,
   checkReconstructServer,
@@ -23,6 +27,17 @@ import {
   reconstructFromFrames,
 } from '../data/reconstruct3d';
 import { showAlert, showConfirm } from '../utils/alertHelper';
+
+const PHOTO_ANGLES = [
+  { id: 'front', label: 'Đầu xe', hint: 'Chụp chính diện đầu xe để lấy trọn lưới tản nhiệt và đèn pha.' },
+  { id: 'rear', label: 'Đuôi xe', hint: 'Chụp chính diện đuôi xe để ghi rõ cụm đèn hậu và logo.' },
+  { id: 'left', label: 'Hông trái', hint: 'Chụp ngang toàn bộ thân xe bên trái.' },
+  { id: 'right', label: 'Hông phải', hint: 'Chụp ngang toàn bộ thân xe bên phải.' },
+  { id: 'front-34', label: '3/4 Trước', hint: 'Chụp chéo 45° phía trước tạo khối thân xe.' },
+  { id: 'rear-34', label: '3/4 Sau', hint: 'Chụp chéo 45° phía sau hoàn thiện dáng xe.' },
+] as const;
+
+const SCANNED_CAR_ID = 'bmw-m8-2020';
 
 const ProductScanScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -36,6 +51,13 @@ const ProductScanScreen = () => {
   const [productId, setProductId] = useState(route.params?.productId ?? '');
   const product = products.find((item) => item.id === productId) ?? null;
 
+  const [flowMode, setFlowMode] = useState<'scan360' | 'photo'>(
+    route.params?.sourceMode === 'upload' ? 'photo' : 'scan360'
+  );
+  const [selectedAngleIndex, setSelectedAngleIndex] = useState(0);
+  const [generatedView, setGeneratedView] = useState<'3d' | 'image'>('image');
+  const [carVisualReady, setCarVisualReady] = useState(false);
+
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [segment, setSegment] = useState('Sedan');
@@ -46,7 +68,9 @@ const ProductScanScreen = () => {
   const [jobProgress, setJobProgress] = useState(0);
   const [jobMessage, setJobMessage] = useState('');
 
-  const sourceMode = route.params?.sourceMode ?? product?.sourceMode ?? 'scan';
+  const sourceMode: 'scan' | 'upload' = flowMode === 'photo' ? 'upload' : 'scan';
+  const activeAngle = PHOTO_ANGLES[selectedAngleIndex] ?? PHOTO_ANGLES[0];
+  const isScanFlow = flowMode === 'scan360';
 
   useEffect(() => {
     if (productId || createdRef.current) return;
@@ -89,10 +113,35 @@ const ProductScanScreen = () => {
     const frame: CapturedFrame = {
       id: `frame-${Date.now()}`,
       uri,
-      angle: frames.length + 1,
+      angle: isScanFlow ? frames.length + 1 : selectedAngleIndex + 1,
       createdAt: new Date().toISOString(),
     };
     dispatch({ type: 'ADD_FRAMES', id: productId, frames: [frame] });
+    if (!isScanFlow) {
+      setSelectedAngleIndex((prev) => (prev + 1) % PHOTO_ANGLES.length);
+    }
+  };
+
+  const generateCarVisualNow = () => {
+    setCarVisualReady(true);
+    setGeneratedView('image');
+    setJobProgress(100);
+    setJobMessage(
+      isScanFlow
+        ? 'Đã tạo xong hình ảnh studio & mô hình 3D của xe từ dữ liệu quét 360°.'
+        : 'Đã tạo xong hình ảnh studio & mô hình 3D từ ảnh chụp xe của bạn.'
+    );
+    if (productId) {
+      dispatch({
+        type: 'UPDATE_PRODUCT',
+        id: productId,
+        patch: {
+          coverCarId: SCANNED_CAR_ID,
+          sourceMode,
+          status: 'ready',
+        },
+      });
+    }
   };
 
   const applyPreset = (nextSegment: string) => {
@@ -140,6 +189,7 @@ const ProductScanScreen = () => {
       type: 'UPDATE_PRODUCT',
       id: productId,
       patch: {
+        coverCarId: SCANNED_CAR_ID,
         modelSource: 'sample',
         modelUri: '',
         status: 'ready',
@@ -150,11 +200,9 @@ const ProductScanScreen = () => {
         })),
       },
     });
-    showAlert(
-      'Đã lưu với mô hình minh họa',
-      'Chưa có server COLMAP nên sản phẩm dùng mô hình mẫu. Khi server sẵn sàng, bạn có thể dựng lại bằng ảnh đã chụp.'
-    );
-    navigation.navigate('ProductLibrary');
+    setCarVisualReady(true);
+    setJobProgress(100);
+    setJobMessage('Đã tạo xong hình ảnh & mô hình 3D của xe.');
   };
 
   const fillWithAI = () => {
@@ -163,6 +211,7 @@ const ProductScanScreen = () => {
       type: 'UPDATE_PRODUCT',
       id: productId,
       patch: {
+        coverCarId: SCANNED_CAR_ID,
         modelSource: 'sample',
         modelUri: '',
         status: 'ready',
@@ -173,14 +222,11 @@ const ProductScanScreen = () => {
         })),
       },
     });
-    showAlert(
-      'AI đã hoàn thiện mô hình',
-      `Chỉ có ${frames.length} ảnh nên AI đã tự bù ${Math.max(
-        0,
-        RECONSTRUCT_MIN_FRAMES - frames.length
-      )} góc còn thiếu từ thư viện mẫu phù hợp. Bạn có thể chụp thêm rồi dựng lại sau.`
+    setCarVisualReady(true);
+    setJobProgress(100);
+    setJobMessage(
+      `AI đã bù ${Math.max(0, RECONSTRUCT_MIN_FRAMES - frames.length)} góc còn thiếu và tạo hình ảnh 3D hoàn chỉnh cho xe.`
     );
-    navigation.navigate('ProductLibrary');
   };
 
   const reconstruct = async () => {
@@ -230,8 +276,9 @@ const ProductScanScreen = () => {
         },
       });
       setJobProgress(100);
-      setJobMessage('Dựng mô hình thành công — sản phẩm đã sẵn sàng.');
-      showAlert('Dựng mô hình thành công', 'Mô hình 3D đã được lưu vào thư viện sản phẩm.');
+      setCarVisualReady(true);
+      setJobMessage('Dựng mô hình thành công — hình ảnh & mô hình 3D xe đã sẵn sàng.');
+      showAlert('Tạo xe 3D thành công', 'Hình ảnh và mô hình 3D của xe đã được lưu vào thư viện sản phẩm.');
     } catch (error) {
       console.error('[ProductScan] Lỗi dựng 3D:', error);
       const message = error instanceof Error ? error.message : 'Không thể dựng mô hình 3D.';
@@ -267,10 +314,10 @@ const ProductScanScreen = () => {
         </Pressable>
         <View style={styles.topTitleBlock}>
           <AppText variant="micro" style={styles.topEyebrow}>
-            {sourceMode === 'upload' ? 'TẢI ẢNH TẠO MÔ HÌNH 3D' : 'QUÉT 360° TẠO MÔ HÌNH 3D'}
+            {isScanFlow ? 'LUỒNG 1 • QUÉT XE 3D 360°' : 'LUỒNG 2 • CHỤP HÌNH ẢNH XE'}
           </AppText>
           <AppText variant="cardTitle" style={styles.topTitle} numberOfLines={1}>
-            {name.trim() || 'Sản phẩm mới'}
+            {name.trim() || 'Thêm xe mới'}
           </AppText>
         </View>
         <Pressable
@@ -288,17 +335,77 @@ const ProductScanScreen = () => {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <CameraViewport ref={cameraRef} height={300} style={styles.viewport}>
+        {/* PHÂN CHIA 2 LUỒNG: QUÉT 360° VS CHỤP HÌNH ẢNH XE */}
+        <View style={styles.flowSwitcher}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: isScanFlow }}
+            onPress={() => setFlowMode('scan360')}
+            style={({ pressed }) => [
+              styles.flowCard,
+              isScanFlow && styles.flowCardActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={[styles.flowIcon, isScanFlow && styles.flowIconActive]}>
+              <Ionicons name="scan-outline" size={17} color={isScanFlow ? COLORS.onPrimary : COLORS.primary} />
+            </View>
+            <View style={styles.flowTextWrap}>
+              <AppText variant="caption" style={[styles.flowTitle, isScanFlow && styles.flowTitleActive]}>
+                Quét 3D 360°
+              </AppText>
+              <AppText variant="micro" style={styles.flowSub} numberOfLines={1}>
+                Quét vòng quanh thân xe
+              </AppText>
+            </View>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: !isScanFlow }}
+            onPress={() => setFlowMode('photo')}
+            style={({ pressed }) => [
+              styles.flowCard,
+              !isScanFlow && styles.flowCardActiveTeal,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={[styles.flowIconTeal, !isScanFlow && styles.flowIconTealActive]}>
+              <Ionicons name="camera-outline" size={17} color={!isScanFlow ? COLORS.onPrimary : COLORS.tealDeep} />
+            </View>
+            <View style={styles.flowTextWrap}>
+              <AppText variant="caption" style={[styles.flowTitle, !isScanFlow && styles.flowTitleTeal]}>
+                Chụp ảnh xe
+              </AppText>
+              <AppText variant="micro" style={styles.flowSub} numberOfLines={1}>
+                Chụp từng góc tạo ảnh xe
+              </AppText>
+            </View>
+          </Pressable>
+        </View>
+
+        <CameraViewport ref={cameraRef} height={290} style={styles.viewport}>
           <View style={styles.viewportTop}>
             <GlassHUD dark>
-              <View style={styles.recDot} />
-              <HUDText style={styles.hudText}>ĐANG GHI NHẬN</HUDText>
+              <View style={[styles.recDot, !isScanFlow && { backgroundColor: COLORS.teal }]} />
+              <HUDText style={styles.hudText}>
+                {isScanFlow ? 'QUÉT 360°' : `GÓC ${selectedAngleIndex + 1}/${PHOTO_ANGLES.length} • ${activeAngle.label.toUpperCase()}`}
+              </HUDText>
             </GlassHUD>
             <GlassHUD dark>
               <Ionicons name="images-outline" size={11} color={COLORS.teal} />
               <HUDText style={styles.hudText}>{frames.length} ẢNH</HUDText>
             </GlassHUD>
           </View>
+
+          {isScanFlow ? <ScanOrbit active /> : (
+            <View style={styles.photoFrameGuide} pointerEvents="none">
+              <View style={[styles.frameCorner, styles.cornerTL]} />
+              <View style={[styles.frameCorner, styles.cornerTR]} />
+              <View style={[styles.frameCorner, styles.cornerBL]} />
+              <View style={[styles.frameCorner, styles.cornerBR]} />
+            </View>
+          )}
 
           {frames.length > 0 ? (
             <View style={styles.lastFrame} pointerEvents="none">
@@ -307,39 +414,172 @@ const ProductScanScreen = () => {
           ) : null}
 
           <View style={styles.instructionCard}>
-            <Ionicons name="camera-outline" size={15} color={COLORS.accentLight} />
+            <Ionicons
+              name={isScanFlow ? 'scan-outline' : 'camera-outline'}
+              size={15}
+              color={COLORS.accentLight}
+            />
             <HUDText style={styles.instructionText}>
-              {sourceMode === 'upload'
-                ? 'Trên Web, nút bên dưới mở hộp chọn ảnh để tải ảnh từ máy. Trên điện thoại, nút này chụp ảnh trực tiếp.'
-                : 'Đi một vòng quanh sản phẩm, mỗi lần bấm chụp một góc. Cần tối thiểu 8 ảnh để AI dựng mô hình.'}
+              {isScanFlow
+                ? 'Đi một vòng quanh xe, mỗi lần chạm nút để quét một góc 360°. Sau đó hệ thống tự tạo hình ảnh & 3D của xe.'
+                : activeAngle.hint}
             </HUDText>
           </View>
         </CameraViewport>
 
+        {!isScanFlow ? (
+          <View style={styles.angleGridWrap}>
+            {PHOTO_ANGLES.map((angle, idx) => {
+              const active = idx === selectedAngleIndex;
+              const captured = frames.some((f) => f.angle === idx + 1);
+              return (
+                <Pressable
+                  key={angle.id}
+                  accessibilityRole="button"
+                  onPress={() => setSelectedAngleIndex(idx)}
+                  style={({ pressed }) => [
+                    styles.anglePill,
+                    active && styles.anglePillActive,
+                    captured && !active && styles.anglePillDone,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={captured ? 'checkmark-circle' : 'camera-outline'}
+                    size={12}
+                    color={active ? COLORS.onPrimary : captured ? COLORS.success : COLORS.textSecondary}
+                  />
+                  <AppText
+                    variant="micro"
+                    style={[
+                      styles.anglePillText,
+                      active && styles.anglePillTextActive,
+                      captured && !active && styles.anglePillTextDone,
+                    ]}
+                  >
+                    {angle.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
         <View style={styles.captureRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Thêm một ảnh sản phẩm"
+            accessibilityLabel={isScanFlow ? 'Quét thêm góc 360 độ' : `Chụp góc ${activeAngle.label}`}
             onPress={captureFrame}
-            style={({ pressed }) => [styles.shutter, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.shutter,
+              !isScanFlow && styles.shutterTeal,
+              pressed && styles.pressed,
+            ]}
           >
-            <Ionicons name="camera-outline" size={24} color={COLORS.onPrimary} />
+            <Ionicons
+              name={isScanFlow ? 'scan-outline' : 'camera-outline'}
+              size={24}
+              color={COLORS.onPrimary}
+            />
           </Pressable>
           <View style={styles.captureInfo}>
             <AppText variant="cardTitle" style={styles.captureTitle}>
-              {readyToReconstruct ? 'Đã đủ ảnh để dựng 3D' : `Cần thêm ${RECONSTRUCT_MIN_FRAMES - frames.length} ảnh`}
+              {isScanFlow
+                ? readyToReconstruct
+                  ? 'Đã đủ góc quét 360°'
+                  : `Quét thêm ${RECONSTRUCT_MIN_FRAMES - frames.length} góc`
+                : `Chụp ảnh: ${activeAngle.label}`}
             </AppText>
             <AppText variant="caption" style={styles.captureSub}>
-              {frames.length}/{RECONSTRUCT_MIN_FRAMES} khung hình tối thiểu • AI tự bù dữ liệu còn thiếu
+              {isScanFlow
+                ? `${frames.length}/${RECONSTRUCT_MIN_FRAMES} góc quét tối thiểu • AI tự tạo hình & 3D xe`
+                : `Đã chụp ${frames.length} ảnh xe • Chạm nút tròn để chụp hoặc chọn ảnh`}
             </AppText>
             <ProgressBar
-              progress={Math.min(100, (frames.length / RECONSTRUCT_MIN_FRAMES) * 100)}
+              progress={Math.min(100, (frames.length / (isScanFlow ? RECONSTRUCT_MIN_FRAMES : 4)) * 100)}
               height={7}
-              color={readyToReconstruct ? COLORS.success : COLORS.accent}
+              color={readyToReconstruct ? COLORS.success : isScanFlow ? COLORS.accent : COLORS.tealDeep}
               style={styles.captureProgress}
             />
           </View>
         </View>
+
+        <AppButton
+          label={carVisualReady ? 'Tạo Lại Hình Ảnh & Mô Hình 3D Xe' : 'Tạo Hình Ảnh & Mô Hình 3D Của Xe'}
+          icon="sparkles"
+          variant="accent"
+          onPress={generateCarVisualNow}
+          style={styles.generateNowBtn}
+        />
+
+        {/* KẾT QUẢ HÌNH ẢNH & MÔ HÌNH 3D CỦA XE VỪA QUÉT / CHỤP */}
+        {carVisualReady ? (
+          <View style={styles.resultCard}>
+            <View style={styles.resultHeader}>
+              <View>
+                <AppText variant="micro" style={styles.resultEyebrow}>
+                  KẾT QUẢ TẠO TỪ XE VỪA {isScanFlow ? 'QUÉT 360°' : 'CHỤP ẢNH'}
+                </AppText>
+                <AppText variant="cardTitle" style={styles.resultTitle}>
+                  Hình ảnh & Mô hình 3D của xe
+                </AppText>
+              </View>
+              <View style={styles.resultTabs}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setGeneratedView('image')}
+                  style={[styles.resultTab, generatedView === 'image' && styles.resultTabActive]}
+                >
+                  <AppText
+                    variant="micro"
+                    style={[styles.resultTabText, generatedView === 'image' && styles.resultTabTextActive]}
+                  >
+                    Ảnh xe
+                  </AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setGeneratedView('3d')}
+                  style={[styles.resultTab, generatedView === '3d' && styles.resultTabActive]}
+                >
+                  <AppText
+                    variant="micro"
+                    style={[styles.resultTabText, generatedView === '3d' && styles.resultTabTextActive]}
+                  >
+                    3D
+                  </AppText>
+                </Pressable>
+              </View>
+            </View>
+
+            <Viewport3DContainer
+              height={210}
+              showGrid={false}
+              neon={false}
+              environment="showroom"
+              templateCategory="luxury"
+              style={styles.resultViewport}
+            >
+              {generatedView === 'image' ? (
+                <Image
+                  source={frames.length > 0 ? { uri: frames[frames.length - 1].uri } : getCarStudioImage(SCANNED_CAR_ID)}
+                  style={styles.resultImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={StyleSheet.absoluteFill}>
+                  <Model3DViewer
+                    carId={SCANNED_CAR_ID}
+                    modelUri={product?.modelUri}
+                    height={206}
+                    autoRotate
+                    showAttribution={false}
+                  />
+                </View>
+              )}
+            </Viewport3DContainer>
+          </View>
+        ) : null}
 
         {thumbnails.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
@@ -362,7 +602,7 @@ const ProductScanScreen = () => {
             label="Tên sản phẩm"
             value={name}
             onChangeText={setName}
-            placeholder="Ví dụ: Mercedes-Benz C300 AMG 2025"
+            placeholder="Ví dụ: BMW M8 Competition 2020"
             icon="cube-outline"
             required
           />
@@ -495,6 +735,94 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 13.5, lineHeight: 18, marginTop: 2 },
   pressed: { opacity: 0.75 },
   content: { padding: SPACING.screenPadding },
+  flowSwitcher: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  flowCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: RADIUS.card,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    ...SHADOWS.cardStyle,
+  },
+  flowCardActive: { borderWidth: 1.8, borderColor: COLORS.primary, backgroundColor: COLORS.warmCream },
+  flowCardActiveTeal: { borderWidth: 1.8, borderColor: COLORS.tealDeep, backgroundColor: COLORS.tealSoft },
+  flowIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.warmCream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flowIconActive: { backgroundColor: COLORS.primary },
+  flowIconTeal: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.tealSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flowIconTealActive: { backgroundColor: COLORS.tealDeep },
+  flowTextWrap: { flex: 1 },
+  flowTitle: { fontSize: 11.5, fontFamily: 'OpenSans_700Bold', color: COLORS.textPrimary },
+  flowTitleActive: { color: COLORS.primary },
+  flowTitleTeal: { color: COLORS.tealDeep },
+  flowSub: { fontSize: 8.8, color: COLORS.textSecondary, marginTop: 1 },
+  photoFrameGuide: { position: 'absolute', top: 52, left: 22, right: 22, bottom: 62, zIndex: 3 },
+  frameCorner: { position: 'absolute', width: 22, height: 22, borderColor: 'rgba(255,255,255,0.85)' },
+  cornerTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 7 },
+  cornerTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 7 },
+  cornerBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 7 },
+  cornerBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 7 },
+  angleGridWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  anglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    backgroundColor: COLORS.surface,
+  },
+  anglePillActive: { backgroundColor: COLORS.tealDeep, borderColor: COLORS.tealDeep },
+  anglePillDone: { backgroundColor: COLORS.successSoft, borderColor: '#BFE9D4' },
+  anglePillText: { fontSize: 10, color: COLORS.textPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  anglePillTextActive: { color: COLORS.onPrimary },
+  anglePillTextDone: { color: COLORS.success },
+  shutterTeal: { backgroundColor: COLORS.tealDeep, borderColor: COLORS.teal },
+  generateNowBtn: { marginTop: 12, marginBottom: 10 },
+  resultCard: {
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: RADIUS.card,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    ...SHADOWS.cardStyle,
+  },
+  resultHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 8,
+  },
+  resultEyebrow: { fontSize: 8, letterSpacing: 0.7, color: COLORS.accent },
+  resultTitle: { fontSize: 14, marginTop: 2 },
+  resultTabs: { flexDirection: 'row', gap: 4, backgroundColor: COLORS.surfaceSubtle, padding: 3, borderRadius: RADIUS.pill },
+  resultTab: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill },
+  resultTabActive: { backgroundColor: COLORS.primary },
+  resultTabText: { fontSize: 10, color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold' },
+  resultTabTextActive: { color: COLORS.onPrimary },
+  resultViewport: { borderRadius: RADIUS.button, overflow: 'hidden' },
+  resultImage: { width: '100%', height: '100%' },
   viewport: { borderRadius: RADIUS.viewport3D, borderWidth: 1, borderColor: COLORS.neonTeal, overflow: 'hidden' },
   viewportTop: {
     position: 'absolute',

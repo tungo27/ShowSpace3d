@@ -1,23 +1,32 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AppText from '../ui/AppText';
 import { COLORS, RADIUS } from '../../theme';
 
-const HomeHeader = ({ onBellPress }: { onBellPress?: () => void }) => {
+interface HomeHeaderProps {
+  onBellPress?: () => void;
+  language?: 'vi' | 'en';
+  onLanguagePress?: () => void;
+}
+
+const HomeHeader = ({ onBellPress, language = 'vi', onLanguagePress }: HomeHeaderProps) => {
   const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.wrapper, { paddingTop: insets.top + 6 }]}>
       <View style={styles.brandRow}>
         <View style={styles.logoMark}>
-          <Ionicons name="cube-outline" size={19} color={COLORS.onPrimary} />
-          <View style={styles.logoDot} />
+          <Image
+            source={require('../../../assets/images/app_logo.png')}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
         </View>
         <View style={styles.brandText}>
           <AppText style={styles.brandName}>SHOWSPACE</AppText>
-          <AppText style={styles.brandSub}>ATELIER 3D • NGÔ MINH TÚ</AppText>
+          <AppText style={styles.brandSub}>HOSAPITECH ĐÀ NẴNG</AppText>
         </View>
       </View>
 
@@ -53,30 +62,28 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
+    padding: 4,
   },
-  logoDot: {
-    position: 'absolute',
-    right: 7,
-    top: 7,
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: COLORS.accent,
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   brandText: { flex: 1 },
   brandName: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 15,
     lineHeight: 19,
     color: COLORS.textPrimary,
     letterSpacing: 0.4,
   },
   brandSub: {
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 8.5,
     lineHeight: 12,
     letterSpacing: 0.9,
@@ -84,6 +91,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  langButton: { width: 'auto', paddingHorizontal: 8, flexDirection: 'row', gap: 3 },
+  langText: { fontFamily: 'OpenSans_700Bold', fontSize: 9, color: COLORS.primary },
   iconButton: {
     width: 38,
     height: 38,
@@ -117,7 +126,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 11,
     color: COLORS.onPrimary,
     letterSpacing: 0.5,

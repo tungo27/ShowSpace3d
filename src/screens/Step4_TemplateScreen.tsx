@@ -47,14 +47,6 @@ const Step4_ChooseShowroomTemplate = () => {
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText variant="section" style={styles.title}>
-          Không gian trưng bày 3D
-        </AppText>
-        <AppText variant="caption" style={styles.description}>
-          Chọn kiến trúc phù hợp với chiếc xe của bạn. Mỗi mẫu đã được tối ưu ánh sáng, độ bóng và vùng
-          đệm cho trải nghiệm AR.
-        </AppText>
-
         <View style={styles.filterWrapper}>
           <ScrollView
             horizontal
@@ -87,10 +79,12 @@ const Step4_ChooseShowroomTemplate = () => {
                 pressed ? styles.cardPressed : null,
               ]}
             >
-              <View style={styles.sceneWrap}>
+              <View style={styles.sceneWrap} pointerEvents="none">
                 <TemplateScene
                   template={template}
                   floorMaterial={showroom.floorMaterial}
+                  carId={showroom.coverCarId}
+                  modelUri={showroom.model3D.modelUri}
                   height={160}
                 />
                 {template.id === popularId ? (
@@ -183,7 +177,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 21, lineHeight: 27 },
   description: { marginTop: 5, lineHeight: 18 },
-  filterWrapper: { height: 46, justifyContent: 'center', marginTop: 12, marginBottom: 2 },
+  filterWrapper: { height: 42, justifyContent: 'center', marginTop: 0, marginBottom: 2 },
   filterRow: { alignItems: 'center', paddingRight: 16 },
   filterChip: { height: 36, marginRight: 7, paddingHorizontal: 12 },
   card: {
@@ -210,7 +204,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.orangeGlowStyle,
   },
   popularText: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 9,
     lineHeight: 12,
     color: COLORS.onPrimary,
@@ -265,7 +259,7 @@ const styles = StyleSheet.create({
   },
   summaryText: { flex: 1 },
   summaryLabel: { fontSize: 9, color: COLORS.textSecondary },
-  summaryValue: { fontFamily: 'Inter_600SemiBold', fontSize: 12, lineHeight: 16, color: COLORS.textPrimary },
+  summaryValue: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12, lineHeight: 16, color: COLORS.textPrimary },
 });
 
 export default Step4_ChooseShowroomTemplate;

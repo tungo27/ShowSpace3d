@@ -20,30 +20,39 @@ const PROFILE_KEY = '@minhtu_showspace_business_profile';
 export const DEFAULT_BUSINESS_PROFILE: BusinessProfile = {
   businessName: BUSINESS_NAME,
   ownerName: OWNER_NAME,
-  taxCode: '0101234567',
-  address: 'Số 18 Trần Duy Hưng, Cầu Giấy, Hà Nội',
-  phone: '1900 6868',
-  email: 'ngominhtu@gmail.com',
-  website: 'showspace.minhtu.vn',
+  taxCode: '0401986868',
+  address: 'Số 128 Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng',
+  phone: '0236 388 6868',
+  email: 'contact@hosapitech.vn',
+  website: 'hosapitech.vn',
   description:
-    'Showroom ô tô 3D cao cấp — quét LiDAR, dựng mô hình PBR 4K và chia sẻ trải nghiệm AR tỷ lệ 1:1 tới khách hàng.',
+    'HosapiTech Đà Nẵng — Showroom ô tô 3D cao cấp tại Đà Nẵng, ứng dụng quét LiDAR, dựng mô hình PBR 4K và chia sẻ trải nghiệm AR tỷ lệ 1:1 tới khách hàng.',
   reconstructServerUrl: DEFAULT_RECONSTRUCT_URL,
 };
 
 const asString = (value: unknown, fallback: string): string =>
   typeof value === 'string' && value.trim().length > 0 ? value : fallback;
 
+const isLegacyHanoiOrAppName = (value: string): boolean =>
+  /showspace|hà nội|ha noi|trần duy hưng|cầu giấy|minhtu/i.test(value);
+
 const normalizeProfile = (value: unknown): BusinessProfile => {
   if (!value || typeof value !== 'object') return DEFAULT_BUSINESS_PROFILE;
   const source = value as Partial<BusinessProfile>;
+  const rawName = asString(source.businessName, DEFAULT_BUSINESS_PROFILE.businessName);
+  const rawAddress = asString(source.address, DEFAULT_BUSINESS_PROFILE.address);
+  const rawEmail = asString(source.email, DEFAULT_BUSINESS_PROFILE.email);
+  const rawWebsite = asString(source.website, DEFAULT_BUSINESS_PROFILE.website);
+  const rawTaxCode = asString(source.taxCode, DEFAULT_BUSINESS_PROFILE.taxCode);
+  const rawPhone = asString(source.phone, DEFAULT_BUSINESS_PROFILE.phone);
   return {
-    businessName: asString(source.businessName, DEFAULT_BUSINESS_PROFILE.businessName),
+    businessName: isLegacyHanoiOrAppName(rawName) ? DEFAULT_BUSINESS_PROFILE.businessName : rawName,
     ownerName: asString(source.ownerName, DEFAULT_BUSINESS_PROFILE.ownerName),
-    taxCode: asString(source.taxCode, DEFAULT_BUSINESS_PROFILE.taxCode),
-    address: asString(source.address, DEFAULT_BUSINESS_PROFILE.address),
-    phone: asString(source.phone, DEFAULT_BUSINESS_PROFILE.phone),
-    email: asString(source.email, DEFAULT_BUSINESS_PROFILE.email),
-    website: asString(source.website, DEFAULT_BUSINESS_PROFILE.website),
+    taxCode: rawTaxCode === '0101234567' ? DEFAULT_BUSINESS_PROFILE.taxCode : rawTaxCode,
+    address: isLegacyHanoiOrAppName(rawAddress) ? DEFAULT_BUSINESS_PROFILE.address : rawAddress,
+    phone: rawPhone === '1900 6868' ? DEFAULT_BUSINESS_PROFILE.phone : rawPhone,
+    email: isLegacyHanoiOrAppName(rawEmail) ? DEFAULT_BUSINESS_PROFILE.email : rawEmail,
+    website: isLegacyHanoiOrAppName(rawWebsite) ? DEFAULT_BUSINESS_PROFILE.website : rawWebsite,
     description: asString(source.description, DEFAULT_BUSINESS_PROFILE.description),
     reconstructServerUrl: asString(source.reconstructServerUrl, DEFAULT_BUSINESS_PROFILE.reconstructServerUrl),
   };

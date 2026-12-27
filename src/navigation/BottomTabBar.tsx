@@ -89,7 +89,7 @@ const BottomTabBar = ({ state, navigation }: BottomTabBarProps) => {
                 styles.label,
                 {
                   color: focused ? COLORS.primary : COLORS.textSecondary,
-                  fontFamily: focused ? 'Inter_700Bold' : 'Inter_500Medium',
+                  fontFamily: focused ? 'OpenSans_700Bold' : 'OpenSans_500Medium',
                 },
               ]}
             >
@@ -125,24 +125,21 @@ const styles = StyleSheet.create({
   label: { fontSize: 9.5, lineHeight: 13, marginTop: 1 },
   centerSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
   centerButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    marginTop: -26,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    marginTop: -22,
     backgroundColor: COLORS.primary,
-    borderWidth: 3,
-    borderColor: COLORS.accentLight,
+    borderWidth: 2,
+    borderColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    ...SHADOWS.orangeGlowStyle,
+    ...SHADOWS.hudStyle,
   },
   centerButtonActive: { backgroundColor: COLORS.primaryDark },
   centerRing: {
     width: 40,
     height: 40,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.32)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -150,7 +147,7 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     lineHeight: 13,
     marginTop: 3,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
   },
 });
 

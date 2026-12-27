@@ -16,6 +16,11 @@ const DIMENSIONS: Record<string, { width: number; length: number; height: number
   'mercedes-c300-amg': { width: 1.82, length: 4.75, height: 1.45 },
   'bmw-x5-xdrive40i': { width: 2.0, length: 4.92, height: 1.75 },
   'vinfast-vf8-plus': { width: 1.9, length: 4.75, height: 1.67 },
+  'bmw-m8-2020': { width: 1.98, length: 4.87, height: 1.71 },
+  'porsche-cayenne-gts': { width: 1.98, length: 4.93, height: 1.68 },
+  'mercedes-e300-amg': { width: 1.88, length: 4.95, height: 1.47 },
+  'porsche-911-carrera': { width: 1.85, length: 4.54, height: 1.30 },
+  'vinfast-vf9-plus': { width: 2.00, length: 5.12, height: 1.70 },
 };
 
 const buildSeedProduct = (
@@ -47,8 +52,20 @@ const buildSeedProduct = (
   };
 };
 
-export const createSeedProducts = (): Product3D[] =>
-  MOCK_CARS.map((car, index) => buildSeedProduct(car.id, index));
+/**
+ * Khởi tạo sẵn 8 mẫu xe 3D PBR thật đa dạng trong thư viện để showroom hiện tại
+ * hiển thị phong phú ngay từ đầu; doanh nghiệp vẫn có thể quét/thêm xe mới bất kỳ lúc nào.
+ */
+export const createSeedProducts = (): Product3D[] => [
+  buildSeedProduct('bmw-m8-2020', 0),
+  buildSeedProduct('mercedes-c300-amg', 1),
+  buildSeedProduct('bmw-x5-xdrive40i', 2),
+  buildSeedProduct('porsche-cayenne-gts', 3),
+  buildSeedProduct('vinfast-vf8-plus', 4),
+  buildSeedProduct('mercedes-e300-amg', 5),
+  buildSeedProduct('porsche-911-carrera', 6),
+  buildSeedProduct('vinfast-vf9-plus', 7),
+];
 
 export const createEmptyProduct = (sourceMode: Product3D['sourceMode']): Product3D => {
   const now = new Date().toISOString();

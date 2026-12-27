@@ -11,6 +11,8 @@ import { ShowroomProvider } from './src/store/showroomStore';
 import { ProductProvider } from './src/store/productStore';
 import { ReceptionistProvider } from './src/store/receptionistStore';
 import { BookingProvider } from './src/store/bookingStore';
+import { LanguageProvider, useLanguage } from './src/store/languageStore';
+import { pickBestDeviceVoice } from './src/data/speech';
 import { COLORS } from './src/theme';
 import { configureShareBase } from './src/utils/shareUrl';
 
@@ -25,6 +27,15 @@ const NAV_THEME: Theme = {
     border: COLORS.border,
     notification: COLORS.accent,
   },
+};
+
+/** Chọn giọng Enhanced của máy ngay khi đổi ngôn ngữ — tiếp tân nghe tự nhiên hơn. */
+const VoiceBootstrap = () => {
+  const { language } = useLanguage();
+  useEffect(() => {
+    void pickBestDeviceVoice(language);
+  }, [language]);
+  return null;
 };
 
 const App = () => {
@@ -56,16 +67,19 @@ const App = () => {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <ShowroomProvider>
-          <ProductProvider>
-            <ReceptionistProvider>
-              <BookingProvider>
-                <StatusBar style="dark" />
-                <NavigationContainer theme={NAV_THEME}>
-                  <AppNavigator />
-                </NavigationContainer>
-              </BookingProvider>
-            </ReceptionistProvider>
-          </ProductProvider>
+          <LanguageProvider>
+            <VoiceBootstrap />
+            <ProductProvider>
+              <ReceptionistProvider>
+                <BookingProvider>
+                  <StatusBar style="dark" />
+                  <NavigationContainer theme={NAV_THEME}>
+                    <AppNavigator />
+                  </NavigationContainer>
+                </BookingProvider>
+              </ReceptionistProvider>
+            </ProductProvider>
+          </LanguageProvider>
         </ShowroomProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

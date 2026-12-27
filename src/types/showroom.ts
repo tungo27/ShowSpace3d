@@ -79,7 +79,7 @@ export interface LightingConfig {
   raytracedShadows: boolean;
 }
 
-export type FloorMaterialId = 'white-marble' | 'concrete' | 'oak-wood' | 'metal-strip';
+export type FloorMaterialId = 'white-marble' | 'concrete' | 'oak-wood' | 'metal-strip' | 'brick-tile';
 
 export interface FloorMaterial {
   id: FloorMaterialId;

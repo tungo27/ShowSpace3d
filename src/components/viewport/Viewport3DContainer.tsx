@@ -1,7 +1,12 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import GridFloor from './GridFloor';
+import ShowroomBackdrop from './ShowroomBackdrop';
+import type { ViewportEnvironment } from './ShowroomBackdrop';
+import type { ColorTemperature, TemplateCategory } from '../../types';
 import { COLORS, RADIUS, SHADOWS } from '../../theme';
+
+export type { ViewportEnvironment };
 
 interface Viewport3DContainerProps {
   height: number;
@@ -11,19 +16,41 @@ interface Viewport3DContainerProps {
   gridOpacity?: number;
   /** Viền neon teal mờ — mặc định bật cho cảm giác app 3D. */
   neon?: boolean;
+  /** 'showroom' = không gian showroom thật; 'dark' = nền tối gốc. */
+  environment?: ViewportEnvironment;
+  /** Loại kiến trúc showroom (luxury / studio / industrial / cyber). */
+  templateCategory?: TemplateCategory;
+  /** Màu nền sàn cho chế cảnh showroom. */
+  floorColor?: string;
+  /** Lớp tint ánh sáng studio (vd: 3200K ấm, 6500K lạnh). */
+  lightTint?: string;
+  /** Cường độ sáng toàn bộ không gian trưng bày (0–100% Lux). */
+  luxIntensity?: number;
+  /** Nhiệt độ màu ánh sáng toàn không gian (3200K / 5000K / 6500K). */
+  colorTemperature?: ColorTemperature;
+  /** Bật phản xạ & bóng đổ ray-tracing cho toàn không gian. */
+  raytracedShadows?: boolean;
 }
 
 /**
- * Khung 3D chuẩn: nền #111A2E, bo 20, overflow hidden, grid teal mờ,
- * inner shadow giả bằng lớp phủ và viền neon subtle.
+ * Khung 3D chuẩn: bo 20, overflow hidden, inner shadow giả bằng lớp phủ.
+ * - environment='showroom' (MẶC ĐỊNH): ảnh kiến trúc showroom thực tế (ShowroomBackdrop).
+ * - environment='dark': nền tối #111A2E + grid + neon.
  */
 const Viewport3DContainer = ({
   height,
   children,
   style,
-  showGrid = true,
-  gridOpacity = 1,
+  showGrid = false,
+  gridOpacity = 0.7,
   neon = true,
+  environment = 'showroom',
+  templateCategory = 'luxury',
+  floorColor,
+  lightTint,
+  luxIntensity,
+  colorTemperature,
+  raytracedShadows,
 }: Viewport3DContainerProps) => (
   <View
     style={[
@@ -33,11 +60,29 @@ const Viewport3DContainer = ({
       style,
     ]}
   >
-    <View style={styles.deepGlow} />
-    {showGrid ? <GridFloor height={Math.min(118, height * 0.55)} opacity={gridOpacity} /> : null}
-    <View style={styles.innerTop} pointerEvents="none" />
-    <View style={styles.innerBottom} pointerEvents="none" />
-    {children}
+    {environment === 'showroom' ? (
+      <ShowroomBackdrop
+        height={height}
+        templateCategory={templateCategory}
+        floorColor={floorColor}
+        lightTint={lightTint}
+        luxIntensity={luxIntensity}
+        colorTemperature={colorTemperature}
+        raytracedShadows={raytracedShadows}
+        showGrid={showGrid}
+        gridOpacity={gridOpacity}
+      >
+        {children}
+      </ShowroomBackdrop>
+    ) : (
+      <>
+        <View style={styles.deepGlow} />
+        {showGrid ? <GridFloor height={Math.min(118, height * 0.55)} opacity={gridOpacity} /> : null}
+        <View style={styles.innerTop} pointerEvents="none" />
+        <View style={styles.innerBottom} pointerEvents="none" />
+        {children}
+      </>
+    )}
   </View>
 );
 

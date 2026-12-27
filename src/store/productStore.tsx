@@ -35,8 +35,18 @@ const touch = (product: Product3D, patch: Partial<Product3D>): Product3D => ({
 
 const reducer = (state: ProductState, action: Action): ProductState => {
   switch (action.type) {
-    case 'HYDRATE':
-      return { products: normalizeProductList(action.products), hydrated: true };
+    case 'HYDRATE': {
+      const normalized = normalizeProductList(action.products).filter(
+        (item) => item.name.trim().length > 0 && item.name.trim() !== 'Sản phẩm chưa đặt tên'
+      );
+      const seeds = createSeedProducts();
+      const existingIds = new Set(normalized.map((item) => item.id));
+      const merged = [...normalized, ...seeds.filter((seed) => !existingIds.has(seed.id))];
+      return {
+        products: merged,
+        hydrated: true,
+      };
+    }
     case 'ADD_PRODUCT':
       return { ...state, products: [action.product, ...state.products] };
     case 'UPDATE_PRODUCT':

@@ -26,13 +26,18 @@
 - Xem trước nội bộ bản nháp lẫn showroom đã xuất bản (`ShowroomPreview`).
 - AR 1:1 (`ARQuickLook`), xem ảnh toàn màn hình, chia sẻ (`ShareSheet`).
 
-### C. Tiếp tân ảo 3D — 4 bước (`ReceptionistBuilder`)
-1. **Chọn avatar** — grid 6 mẫu, kéo xoay 360°, đổi màu áo / màu nhấn / tên nhãn theo brand; xem mô hình GLB thật hoặc avatar View 3D.
-2. **Thiết lập tính cách** — tên, 4 giọng TTS thật, 4 phong cách giao tiếp, Việt/Anh; nút “Nghe giọng” đọc mẫu ngay.
+### C. Tiếp tân ảo 3D — 4 bước (`ReceptionistBuilder`) — bản dựng lại
+1. **Chọn avatar** — grid 6 mẫu, kéo xoay 360°, đổi màu áo / màu nhấn / tên nhãn theo brand; xem mô hình GLB đẹp hơn (`RobotExpressive`, CC0) hoặc avatar View 3D.
+2. **Thiết lập tính cách** — tên, 4 giọng TTS thật, 4 phong cách giao tiếp. **Ngôn ngữ không cài riêng**: tiếp tân luôn nói theo ngôn ngữ nền tảng (nút `VI / EN` trên Trang Chủ, Xem trước showroom hoặc Hồ Sơ DN).
 3. **Viết kịch bản** — lời chào, FAQ thêm/xoá, bật hành động đặc biệt (dẫn xem xe, mở đặt lịch, gửi QR, ưu đãi).
-4. **Preview & gắn vào showroom** — nghe lời chào bằng TTS, môi mấp máy + sóng âm, kéo vị trí đứng trên sàn, chọn showroom và xuất bản.
+4. **Preview & gắn vào showroom** — nghe lời chào bằng TTS, môi mấp máy + sóng âm, kéo vị trí đứng trên sàn (nút “Về cửa” đưa tiếp tân về **cửa showroom** — vị trí mặc định), chọn showroom và xuất bản.
 
-Tiếp tân sau khi gắn sẽ xuất hiện trong showroom xem trước và chào khách bằng giọng đã chọn.
+**Hành vi mới trong showroom**
+- Tiếp tân mặc định **đứng ở cửa showroom** và **đi theo người dùng từ phía sau**: trong `ShowroomPreview`, kéo điểm “BẠN” thì tiếp tân tự bám theo phía sau lưng.
+- **Chạm vào sản phẩm / xe** (thẻ sản phẩm trong Preview, nút “Hỏi tiếp tân” trên Trang Chủ) → tiếp tân nói thuyết minh về sản phẩm đó.
+- Nút **“Hỏi tiếp tân”** mở hộp hội thoại: câu hỏi gợi ý hoặc nhập tự do → tiếp tân trả lời bằng giọng nói.
+- **Âm thanh tích hợp**: `expo-audio` phát tiếng chuông nội bộ (`assets/audio/receptionist_chime.wav`) ngay trước mỗi câu nói; giọng nói dùng `expo-speech`. Đổi `VI ↔ EN` là câu trả lời, lời chào và thuyết minh đổi ngôn ngữ ngay.
+- Lần đầu mở app có sẵn một tiếp tân mẫu (Amelia) đứng ở cửa để dùng thử.
 
 ### D. Xem lịch đặt — 3 chế độ (`BookingCalendar`)
 - **Danh sách**: thẻ chi tiết từng lịch, xác nhận / từ chối / đổi giờ (modal chọn ngày + khung giờ).
@@ -58,6 +63,7 @@ Tiếp tân sau khi gắn sẽ xuất hiện trong showroom xem trước và ch�
 | expo-sqlite / AsyncStorage | `~58.0.14` / `2.2.0` |
 | expo-camera / expo-file-system | `~58.0.14` |
 | expo-font / expo-speech | `~58.0.11` / `58.0.4` |
+| expo-audio | `58.0.12` (tiếng chuông tiếp tân) |
 | react-native-webview | `13.16.1` |
 | model-viewer (local) | `@google/model-viewer 4.4.0` (`assets/web/model-viewer.min.txt`) |
 | TypeScript | `~6.0.3` |

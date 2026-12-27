@@ -91,7 +91,7 @@ const AppButton = ({
             numberOfLines={2}
             style={{
               color: isDisabled ? COLORS.textSecondary : palette.text,
-              fontFamily: 'Inter_600SemiBold',
+              fontFamily: 'OpenSans_600SemiBold',
               fontSize: size === 'sm' ? 12.5 : 14.5,
               lineHeight: size === 'sm' ? 17 : 20,
               textAlign: 'center',

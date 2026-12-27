@@ -6,6 +6,8 @@ interface GridFloorProps {
   height?: number;
   color?: string;
   opacity?: number;
+  /** Màu nền sàn — để trống thì mặc định trong suốt. */
+  floorColor?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -17,9 +19,10 @@ const GridFloor = ({
   height = 110,
   color = COLORS.viewport3DGrid,
   opacity = 1,
+  floorColor,
   style,
 }: GridFloorProps) => (
-  <View style={[styles.root, { height }, { opacity }, style]} pointerEvents="none">
+  <View style={[styles.root, { height, opacity, backgroundColor: floorColor ?? 'transparent' }, style]} pointerEvents="none">
     <View style={styles.horizonGlow} />
     {[0.12, 0.26, 0.42, 0.6, 0.8, 1].map((factor, index) => (
       <View

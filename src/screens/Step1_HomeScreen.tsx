@@ -1,61 +1,44 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import HomeHeader from '../components/navigation/HomeHeader';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import CarIllustration from '../components/viewport/CarIllustration';
-import Model3DViewer from '../components/viewport/Model3DViewer';
-import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
+import MultiCarShowroom3D from '../components/viewport/MultiCarShowroom3D';
+import PlacedFurnitureScene from '../components/viewport/PlacedFurnitureScene';
+import { getCarStudioImage } from '../data/showroomImages';
 import { AppButton, AppText, SectionHeading } from '../components/ui';
 import { COLORS, RADIUS, SHADOWS, SIZES, SPACING } from '../theme';
-import { BUSINESS_NAME, MOCK_CARS } from '../data/mockData';
+import { BUSINESS_NAME } from '../data/mockData';
+import { loadBusinessProfile } from '../data/businessProfile';
 import { getAnalyticsSummary } from '../data/analytics';
 import { buildShowroomShareUrl } from '../utils/shareUrl';
 import type { RootStackParamList } from '../types/navigation';
 import { formatCompactNumber, formatPrice } from '../utils/format';
 import { showAlert } from '../utils/alertHelper';
-
+import { speakReceptionist, stopReceptionistAudio } from '../data/receptionistAudio';
+import { ensureVoiceMatchesAvatar } from '../data/receptionistAvatars';
+import { getProductSpeech } from '../data/receptionistI18n';
+import { useReceptionist } from '../store/receptionistStore';
 import { useShowroom } from '../store/showroomStore';
+import { useProducts } from '../store/productStore';
 
-type StatItem = { id: string; icon: React.ComponentProps<typeof Ionicons>['name']; value: string; label: string };
-
-/** Số liệu lấy từ analytics thật trên thiết bị, không phải hằng số mẫu. */
-const buildStats = (views: number, engagement: number, liveCount: number): StatItem[] => [
-  { id: 'live', icon: 'storefront-outline', value: String(liveCount), label: 'Showroom Đang Hoạt Động' },
-  {
-    id: 'views',
-    icon: 'eye-outline',
-    value: formatCompactNumber(views),
-    label: 'Lượt Xem',
-  },
-  {
-    id: 'engagement',
-    icon: 'trending-up-outline',
-    value: `${engagement}%`,
-    label: 'Tương Tác',
-  },
+const QUICK_TILES: {
+  id: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  tint: string;
+  bg: string;
+}[] = [
+  { id: 'scan', icon: 'scan-circle-outline', label: 'Quét Xe 360°', tint: COLORS.primary, bg: COLORS.warmCream },
+  { id: 'library', icon: 'albums-outline', label: 'Kho 3D', tint: COLORS.tealDeep, bg: COLORS.tealSoft },
+  { id: 'planner', icon: 'grid-outline', label: 'Sơ Đồ Sàn', tint: COLORS.navySlate, bg: COLORS.surfaceSubtle },
+  { id: 'preview', icon: 'eye-outline', label: 'Xem Trước', tint: COLORS.primaryAccent, bg: '#FBEFF3' },
+  { id: 'receptionist', icon: 'person-outline', label: 'Tiếp Tân 3D', tint: COLORS.accent, bg: '#FDF3E7' },
+  { id: 'bookings', icon: 'calendar-outline', label: 'Lịch Đặt', tint: COLORS.success, bg: COLORS.successSoft },
 ];
-
-const QUICK_TILES: { id: string; icon: React.ComponentProps<typeof Ionicons>['name']; label: string }[] = [
-  { id: 'scan', icon: 'scan-circle-outline', label: 'Quét Xe 360°' },
-  { id: 'library', icon: 'albums-outline', label: 'Kho 3D' },
-  { id: 'planner', icon: 'grid-outline', label: 'Sơ Đồ Sàn' },
-  { id: 'preview', icon: 'eye-outline', label: 'Xem Trước' },
-  { id: 'receptionist', icon: 'person-outline', label: 'Tiếp Tân 3D' },
-  { id: 'bookings', icon: 'calendar-outline', label: 'Lịch Đặt' },
-];
-
-const SEGMENT_COLORS: Record<string, string> = {
-  Sedan: '#6E1230',
-  'SUV/CUV': '#0B6E7E',
-  Electric: '#12805C',
-  Coupe: '#A8550F',
-  Pickup: '#7A4F1A',
-  MPV: '#334E68',
-};
 
 const Step1_HomeScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -63,10 +46,18 @@ const Step1_HomeScreen = () => {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const { published, showroom } = useShowroom();
+  const { products } = useProducts();
+  const { getAttachedTo, receptionists } = useReceptionist();
   const [summary, setSummary] = useState({ views: 0, engagement: 0 });
+  const [businessName, setBusinessName] = useState(BUSINESS_NAME);
 
   useEffect(() => {
     let active = true;
+    loadBusinessProfile()
+      .then((profile) => {
+        if (active && profile.businessName) setBusinessName(profile.businessName);
+      })
+      .catch(() => {});
     getAnalyticsSummary()
       .then((data) => {
         if (active) setSummary({ views: data.views, engagement: data.engagement });
@@ -77,12 +68,21 @@ const Step1_HomeScreen = () => {
     };
   }, []);
 
+  const hasShowroom = published.length > 0;
   const stats = useMemo(
-    () => buildStats(summary.views, summary.engagement, published.length),
-    [summary, published.length]
+    () => [
+      { id: 'products', value: String(products.length), label: 'Sản phẩm' },
+      { id: 'live', value: String(published.length), label: 'Showroom' },
+      { id: 'views', value: formatCompactNumber(summary.views), label: 'Lượt xem' },
+    ],
+    [products.length, published.length, summary.views]
   );
 
-  const startNewShowroom = () => {
+  const handlePrimaryAction = () => {
+    if (hasShowroom) {
+      navigation.navigate('ProductScan', { sourceMode: 'scan' });
+      return;
+    }
     navigation.navigate('Step2_CameraScan360');
   };
 
@@ -119,6 +119,49 @@ const Step1_HomeScreen = () => {
     });
   };
 
+  const handleAskAboutProduct = (item: { name: string; price: number; segment: string }) => {
+    const host =
+      getAttachedTo(showroom.id) ??
+      getAttachedTo(published[0]?.id) ??
+      receptionists.find((entry) => entry.published);
+    if (!host) {
+      navigation.navigate('ReceptionistBuilder');
+      return;
+    }
+    void speakReceptionist(
+      getProductSpeech(item, 'vi', businessName),
+      'vi',
+      ensureVoiceMatchesAvatar(host.voice, host.avatarId),
+      { onError: () => stopReceptionistAudio() },
+      host.intonation ?? 'inspiring',
+      { businessName }
+    );
+  };
+
+  const showroomCars = useMemo(() => {
+    const placed = (showroom.placedProducts ?? [])
+      .map((placement) => {
+        const product = products.find((p) => p.id === placement.productId);
+        if (!product) return null;
+        return {
+          id: placement.id,
+          carId: product.coverCarId,
+          modelUri: product.modelUri,
+          rotation: placement.rotation,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    if (placed.length > 0) return placed;
+    if (products.length > 0) {
+      return products.slice(0, 5).map((product) => ({
+        id: product.id,
+        carId: product.coverCarId,
+        modelUri: product.modelUri,
+      }));
+    }
+    return [{ id: 'cover', carId: showroom.coverCarId, modelUri: showroom.model3D.modelUri }];
+  }, [products, showroom.coverCarId, showroom.model3D.modelUri, showroom.placedProducts]);
+
   return (
     <View style={styles.root}>
       <ScrollView
@@ -131,224 +174,233 @@ const Step1_HomeScreen = () => {
         <HomeHeader
           onBellPress={() =>
             showAlert(
-              'Thông Báo ShowSpace',
-              `Bạn đang có ${published.length} showroom đã xuất bản và 1 bản nháp được lưu tự động tại ${BUSINESS_NAME}.`
+              'Thông Báo',
+              hasShowroom
+                ? `Bạn đang có ${published.length} showroom đang mở và ${products.length} sản phẩm tại ${businessName}.`
+                : `Chào mừng ${businessName}! Hãy bắt đầu tạo showroom 3D đầu tiên trên ứng dụng ShowSpace.`
             )
           }
         />
 
+        {/* KHUNG KHÔNG GIAN 3D GỘP NHIỀU XE TRONG 1 SHOWROOM */}
         <View style={[styles.heroWrap, isLandscape && styles.heroWrapLandscape]}>
-          <Viewport3DContainer height={isLandscape ? 180 : 224} style={styles.hero} showGrid gridOpacity={0.85} neon>
-            <View style={styles.heroShade} pointerEvents="none" />
-
-            <View style={styles.heroTopRow}>
-              <GlassHUD dark>
-                <View style={styles.heroTealDot} />
-                <HUDText>Showroom 3D</HUDText>
-              </GlassHUD>
-              <GlassHUD dark>
-                <View style={styles.heroOrangeDot} />
-                <HUDText>
-                  {(showroom.placedProducts?.length ?? 0) > 0
-                    ? `${showroom.placedProducts.length} sản phẩm 3D`
-                    : 'Mượt mà'}
-                </HUDText>
-              </GlassHUD>
-            </View>
-
-            <View style={styles.heroCar}>
-              <Model3DViewer
-                carId={showroom.coverCarId}
-                modelUri={showroom.model3D.modelUri}
-                height={150}
-                style={{ width: 320 }}
-              />
-            </View>
-
-            <View style={styles.heroCopy}>
-              <AppText variant="hero" style={styles.heroHeadline}>
-                Showroom Ô Tô 3D Cao Cấp
-              </AppText>
-              <AppText variant="caption" style={styles.heroSubtitle}>
-                Quét xe, dựng mô hình 3D và chia sẻ trải nghiệm thực tế ảo qua mã QR.
-              </AppText>
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Xem thử showroom 360 độ"
-              onPress={() =>
-                navigation.navigate('ARQuickLook', {
-                  name: published[0]?.name ?? showroom.productInfo?.name ?? 'Showroom 3D',
-                })
-              }
-              style={({ pressed }) => [styles.heroRotate, pressed && styles.pressed]}
-            >
-              <Ionicons name="refresh" size={14} color={COLORS.onPrimary} />
-              <HUDText style={styles.heroRotateText}>Xoay 360°</HUDText>
-            </Pressable>
+          <Viewport3DContainer
+            height={isLandscape ? 236 : 276}
+            style={styles.hero}
+            showGrid={false}
+            neon={false}
+            environment="showroom"
+            templateCategory={
+              showroomCars.length >= 4 ? 'luxury' : (showroom.template?.category ?? 'luxury')
+            }
+            floorColor={showroom.floorMaterial?.swatch}
+            luxIntensity={showroom.lighting?.luxIntensity}
+            colorTemperature={showroom.lighting?.colorTemperature}
+            raytracedShadows={showroom.lighting?.raytracedShadows}
+          >
+            {hasShowroom || products.length > 0 ? (
+              <>
+                <PlacedFurnitureScene
+                  items={showroom.furniture.filter((item) => item.id !== 'turntable-4m')}
+                  height={isLandscape ? 236 : 276}
+                  layer="back"
+                />
+                <MultiCarShowroom3D
+                  cars={showroomCars}
+                  height={isLandscape ? 236 : 276}
+                  interactive
+                />
+                <PlacedFurnitureScene
+                  items={showroom.furniture.filter((item) => item.id !== 'turntable-4m')}
+                  height={isLandscape ? 236 : 276}
+                  layer="front"
+                />
+                <View style={styles.heroCountBadge} pointerEvents="none">
+                  <Ionicons name="cube-outline" size={12} color={COLORS.teal} />
+                  <AppText variant="micro" style={styles.heroRotateText}>
+                    {showroomCars.length} xe 3D trong showroom
+                  </AppText>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Xem thử showroom 360 độ"
+                  onPress={() =>
+                    navigation.navigate('ARQuickLook', {
+                      name: published[0]?.name ?? showroom.productInfo?.name ?? 'Showroom 3D',
+                    })
+                  }
+                  style={({ pressed }) => [styles.heroRotateBtn, pressed && styles.pressed]}
+                >
+                  <Ionicons name="refresh" size={13} color={COLORS.onPrimary} />
+                  <AppText variant="micro" style={styles.heroRotateText}>Xoay 360°</AppText>
+                </Pressable>
+              </>
+            ) : (
+              <View style={styles.heroEmptyOverlay}>
+                <View style={styles.heroEmptyBadge}>
+                  <Ionicons name="sparkles-outline" size={14} color={COLORS.accentLight} />
+                  <AppText variant="micro" style={styles.heroEmptyBadgeText}>
+                    KHÔNG GIAN TRƯNG BÀY 3D
+                  </AppText>
+                </View>
+                <AppText variant="hero" style={styles.heroEmptyTitle}>
+                  Showroom của bạn sẵn sàng đón chiếc xe đầu tiên
+                </AppText>
+              </View>
+            )}
           </Viewport3DContainer>
         </View>
 
-        <View style={[styles.ctaCard, isLandscape && styles.ctaCardLandscape]}>
-          <View style={styles.ctaIcon}>
-            <Ionicons name="scan-circle-outline" size={23} color={COLORS.primary} />
-            <View style={styles.ctaIconDot} />
-          </View>
-          <View style={styles.ctaTextBlock}>
-            <AppText variant="cardTitle" style={styles.ctaTitle}>
-              Tạo Showroom Mới
-            </AppText>
-            <AppText variant="caption" style={styles.ctaSubtitle}>
-              10 bước từ quét xe đến xuất bản showroom 3D cho doanh nghiệp.
-            </AppText>
-          </View>
-          <AppButton
-            label="Bắt Đầu"
-            icon="add-circle-outline"
-            onPress={startNewShowroom}
-            size="md"
-            style={styles.ctaButton}
-          />
-        </View>
-
-        <View style={[styles.statsRow, isLandscape && styles.statsRowLandscape]}>
-          {stats.map((stat) => (
-            <View key={stat.id} style={styles.statCard}>
-              <Ionicons name={stat.icon} size={18} color={COLORS.primary} />
-              <AppText variant="metric" style={styles.statValue}>
-                {stat.value}
+        {/* HÀNH ĐỘNG CHÍNH (tạm ẩn banner thêm xe mới theo yêu cầu) */}
+        {false && (
+          <View style={[styles.ctaCard, isLandscape && styles.ctaCardLandscape]}>
+            <View style={styles.ctaTextBlock}>
+              <AppText variant="cardTitle" style={styles.ctaTitle}>
+                {hasShowroom ? 'Thêm xe mới vào showroom' : 'Thêm xe mới & Tạo Showroom 3D'}
               </AppText>
-              <AppText variant="caption" align="center" style={styles.statLabel}>
-                {stat.label}
+              <AppText variant="caption" style={styles.ctaSubtitle}>
+                {hasShowroom
+                  ? 'Quét 3D 360° hoặc chụp ảnh xe mới để tạo hình ảnh & mô hình 3D bày vào showroom.'
+                  : 'Quét 3D 360° hoặc chụp ảnh xe — hệ thống tự tạo hình ảnh & mô hình 3D trưng bày.'}
               </AppText>
             </View>
-          ))}
+            <AppButton
+              label="Thêm xe mới"
+              icon="scan-outline"
+              onPress={handlePrimaryAction}
+              size="md"
+            />
+          </View>
+        )}
+
+        {/* 3 CHỈ SỐ GỌN TRONG 1 THANH TỐI GIẢN */}
+        <View style={[styles.statsBarWrap, isLandscape && styles.statsRowLandscape]}>
+          <View style={styles.statsBar}>
+            {stats.map((stat, index) => (
+              <View
+                key={stat.id}
+                style={[styles.statCell, index < stats.length - 1 && styles.statCellDivider]}
+              >
+                <AppText variant="metric" style={styles.statValue}>
+                  {stat.value}
+                </AppText>
+                <AppText variant="caption" style={styles.statLabel}>
+                  {stat.label}
+                </AppText>
+              </View>
+            ))}
+          </View>
         </View>
 
-        {published.length > 0 ? (
-          <View style={[styles.liveRow, isLandscape && styles.liveRowLandscape]}>
-            <View style={styles.livePillWrap}>
-              <View style={styles.livePulse} />
-              <AppText style={styles.livePillText}>{published.length} SHOWROOM ĐANG LIVE</AppText>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate('MainTabs', { screen: 'MyShowroomList' })}
-              style={({ pressed }) => [styles.liveViewAll, pressed && styles.pressed]}
-            >
-              <AppText style={styles.liveViewAllText}>Xem tất cả</AppText>
-              <Ionicons name="chevron-forward" size={13} color={COLORS.primary} />
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={[styles.quickRow, isLandscape && styles.quickRowLandscape]}>
+        {/* LƯỚI 6 CHỨC NĂNG NHANH — ĐƯỜNG NÉT SẠCH, KHÔNG VIỀN NỀN KIỂU TEMPLATE */}
+        <View style={[styles.quickGrid, isLandscape && styles.quickGridLandscape]}>
           {QUICK_TILES.map((tile) => (
             <Pressable
               key={tile.id}
               accessibilityRole="button"
               onPress={() => handleQuickAction(tile.id)}
-              style={({ pressed }) => [styles.quickTile, isLandscape && styles.quickTileLandscape, pressed && styles.quickPressed]}
+              style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}
             >
               <View style={styles.quickIcon}>
-                <Ionicons name={tile.icon} size={20} color={COLORS.primary} />
+                <Ionicons name={tile.icon} size={22} color={tile.tint} />
               </View>
-              <AppText variant="caption" style={styles.quickLabel}>
+              <AppText variant="caption" style={styles.quickLabel} numberOfLines={1}>
                 {tile.label}
               </AppText>
             </Pressable>
           ))}
         </View>
 
+        {/* SẢN PHẨM CỦA DOANH NGHIỆP */}
         <View style={styles.feedHeader}>
           <SectionHeading
-            title="Xe Trưng Bày Nổi Bật"
-            subtitle={`${MOCK_CARS.length} mẫu xe đã dựng showroom 3D tại ${BUSINESS_NAME}.`}
+            title="Sản Phẩm Của Bạn"
+            subtitle={
+              products.filter((p) => p.name.trim().length > 0).length > 0
+                ? `${products.filter((p) => p.name.trim().length > 0).length} sản phẩm đã tạo trong kho`
+                : 'Chưa có sản phẩm nào được tạo'
+            }
             actionLabel="Xem tất cả"
             onAction={() => navigation.navigate('MainTabs', { screen: 'MyShowroomList' })}
           />
         </View>
 
-        {MOCK_CARS.map((car, index) => (
-          <View key={car.id} style={[styles.feedCard, isLandscape && styles.feedCardLandscape]}>
-            <Viewport3DContainer height={isLandscape ? 160 : 148} style={styles.feedScene} showGrid gridOpacity={0.6} neon>
-              <View style={styles.feedCar}>
-                <CarIllustration
-                  width={260}
-                  height={120}
-                  bodyColor={car.accentColor}
-                  accentColor={index === 0 ? COLORS.accentLight : index === 1 ? COLORS.metalLight : index === 2 ? COLORS.teal : '#C0392B'}
-                  reflection
+        {products.filter((p) => p.name.trim().length > 0).length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="car-sport-outline" size={28} color={COLORS.primary} />
+            </View>
+            <AppText variant="cardTitle" style={styles.emptyTitle}>
+              Chưa có xe nào trong showroom
+            </AppText>
+            <AppText variant="caption" align="center" style={styles.emptyDesc}>
+              Bạn là doanh nghiệp mới — hãy chụp hoặc tải ảnh chiếc xe đầu tiên để bắt đầu xây dựng showroom riêng.
+            </AppText>
+            <AppButton
+              label="Quét chiếc xe đầu tiên"
+              icon="camera-outline"
+              variant="secondary"
+              fullWidth={false}
+              onPress={() => navigation.navigate('Step2_CameraScan360')}
+              style={styles.emptyBtn}
+            />
+          </View>
+        ) : (
+          products
+            .filter((p) => p.name.trim().length > 0 && p.name.trim() !== 'Sản phẩm chưa đặt tên')
+            .map((product) => (
+            <View key={product.id} style={styles.feedCard}>
+              <View style={styles.feedThumbWrap}>
+                <Image
+                  source={getCarStudioImage(product.coverCarId)}
+                  style={styles.feedThumb}
+                  resizeMode="cover"
                 />
-              </View>
-              <View style={styles.feedSceneTop}>
-                <View style={[styles.segmentBadge, { backgroundColor: SEGMENT_COLORS[car.segment] ?? COLORS.primary }]}>
-                  <AppText style={styles.segmentBadgeText}>{car.segment}</AppText>
+                <View style={styles.feedSegmentTag}>
+                  <AppText variant="micro" style={styles.feedSegmentText}>
+                    {product.segment || '3D'}
+                  </AppText>
                 </View>
-                <GlassHUD dark>
-                  <View style={styles.liveDotSmall} />
-                  <HUDText>Showroom Live</HUDText>
-                </GlassHUD>
               </View>
-              <View style={styles.feedSceneBottom}>
-                <GlassHUD dark>
-                  <Ionicons name="cube-outline" size={10} color={COLORS.teal} />
-                  <HUDText style={styles.feedHudText}>3D · 360° · AR</HUDText>
-                </GlassHUD>
-              </View>
-            </Viewport3DContainer>
 
-            <View style={styles.feedBody}>
-              <View style={styles.feedTitleRow}>
-                <AppText variant="cardTitle" style={styles.feedTitle} numberOfLines={2}>
-                  {car.name}
+              <View style={styles.feedBody}>
+                <AppText variant="cardTitle" style={styles.feedTitle} numberOfLines={1}>
+                  {product.name || 'Sản phẩm chưa đặt tên'}
                 </AppText>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
-              </View>
-              <AppText variant="price" style={styles.feedPrice}>
-                {formatPrice(car.price)}
-              </AppText>
-              <AppText variant="caption" style={styles.feedSpecs}>
-                {car.specs}
-              </AppText>
-              <View style={styles.feedActions}>
-                <AppButton
-                  label="Xem 3D"
-                  icon="cube-outline"
-                  iconPosition="right"
-                  size="sm"
-                  variant="accent"
-                  fullWidth={false}
-                  onPress={() => navigation.navigate('ARQuickLook', { name: car.name })}
-                  style={styles.feedBtnAR}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => navigation.navigate('BookingCalendar')}
-                  style={({ pressed }) => [styles.feedBtnBook, pressed && styles.pressed]}
-                >
-                  <Ionicons name="calendar-outline" size={14} color={COLORS.primary} />
-                  <AppText style={styles.feedBtnBookText}>Đặt lịch</AppText>
-                </Pressable>
+                <AppText variant="price" style={styles.feedPrice}>
+                  {formatPrice(product.price)}
+                </AppText>
+                <View style={styles.feedActions}>
+                  <AppButton
+                    label="Xem 3D"
+                    icon="cube-outline"
+                    size="sm"
+                    variant="accent"
+                    fullWidth={false}
+                    onPress={() => navigation.navigate('ARQuickLook', { name: product.name })}
+                    style={styles.feedBtnAR}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => handleAskAboutProduct(product)}
+                    style={({ pressed }) => [styles.feedBtnGhost, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="chatbubble-outline" size={14} color={COLORS.primary} />
+                    <AppText variant="caption" style={styles.feedBtnGhostText}>Hỏi tiếp tân</AppText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => navigation.navigate('BookingCalendar')}
+                    style={({ pressed }) => [styles.feedBtnGhost, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="calendar-outline" size={14} color={COLORS.primary} />
+                    <AppText variant="caption" style={styles.feedBtnGhostText}>Đặt lịch</AppText>
+                  </Pressable>
+                </View>
               </View>
             </View>
-          </View>
-        ))}
-
-        <View style={styles.footerCard}>
-          <View style={styles.footerMark}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.tealDeep} />
-          </View>
-          <View style={styles.footerText}>
-            <AppText variant="cardTitle" style={styles.footerTitle}>
-              ShowSpace Đã Xác Thực
-            </AppText>
-            <AppText variant="caption">
-              Hồ sơ 3D được xác thực tỷ lệ 1:1 tại {BUSINESS_NAME}.
-            </AppText>
-          </View>
-        </View>
+          ))
+        )}
       </ScrollView>
     </View>
   );
@@ -357,262 +409,212 @@ const Step1_HomeScreen = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.background },
   content: { flexGrow: 1 },
-  heroWrap: { paddingHorizontal: SPACING.screenPadding, marginTop: 2 },
+  heroWrap: { paddingHorizontal: SPACING.screenPadding, marginTop: 4 },
   heroWrapLandscape: { paddingHorizontal: SPACING.screenPadding * 2 },
-  hero: { borderWidth: 1 },
-  heroShade: {
+  hero: { ...SHADOWS.cardStyle },
+  heroCar: {
     position: 'absolute',
     left: 0,
-    top: 0,
-    bottom: 0,
-    width: '76%',
-    backgroundColor: 'rgba(6, 14, 28, 0.62)',
+    right: 0,
+    bottom: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  heroTopRow: {
+  heroCountBadge: {
     position: 'absolute',
-    top: 12,
     left: 12,
-    right: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    zIndex: 3,
-  },
-  heroTealDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.teal, marginRight: 6 },
-  heroOrangeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.accent, marginRight: 6 },
-  heroCar: { position: 'absolute', right: -22, bottom: -8, opacity: 0.96 },
-  heroCopy: { position: 'absolute', left: 16, right: 56, bottom: 54, zIndex: 2 },
-  heroHeadline: { color: COLORS.onPrimary, fontSize: 22, lineHeight: 27 },
-  heroSubtitle: { marginTop: 6, color: 'rgba(255,255,255,0.82)', fontSize: 11, lineHeight: 16 },
-  heroRotate: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    zIndex: 3,
+    top: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.viewportOverlay,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-    borderRadius: RADIUS.pill,
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(10, 16, 32, 0.72)',
+    zIndex: 10,
   },
-  heroRotateText: { marginLeft: 5, fontSize: 9.5, color: COLORS.onPrimary },
-  pressed: { opacity: 0.82 },
-  ctaCard: {
+  feedThumbWrap: {
+    height: 152,
+    width: '100%',
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: COLORS.viewport3DBg,
+  },
+  feedThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  feedSegmentTag: {
+    position: 'absolute',
+    left: 10,
+    top: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(10, 16, 32, 0.74)',
+  },
+  feedSegmentText: {
+    color: COLORS.onPrimary,
+    fontSize: 10,
+    fontFamily: 'OpenSans_600SemiBold',
+  },
+  heroRotateBtn: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    zIndex: 5,
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(10, 16, 28, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  heroRotateText: { fontSize: 10, color: COLORS.onPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  heroEmptyOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 16,
+    backgroundColor: 'rgba(10, 16, 28, 0.34)',
+  },
+  heroEmptyBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(10, 16, 28, 0.7)',
+    marginBottom: 8,
+  },
+  heroEmptyBadgeText: { fontSize: 9, color: COLORS.accentLight, letterSpacing: 0.6 },
+  heroEmptyTitle: { fontSize: 18, lineHeight: 24, color: COLORS.onPrimary },
+  ctaCard: {
     marginHorizontal: SPACING.screenPadding,
     marginTop: 14,
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     borderColor: COLORS.borderAlt,
-    padding: SPACING.cardPadding,
+    padding: 16,
+    gap: 12,
     ...SHADOWS.cardStyle,
   },
   ctaCardLandscape: { marginHorizontal: SPACING.screenPadding * 2 },
-  ctaIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: COLORS.warmCream,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 11,
+  ctaTextBlock: { gap: 4 },
+  ctaTitle: { fontSize: 16, lineHeight: 22 },
+  ctaSubtitle: { fontSize: 12, lineHeight: 18, color: COLORS.textSecondary },
+  statsBarWrap: {
+    paddingHorizontal: SPACING.screenPadding,
+    marginTop: 14,
   },
-  ctaIconDot: {
-    position: 'absolute',
-    right: 8,
-    top: 8,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.accent,
-  },
-  ctaTextBlock: { flex: 1, minWidth: 210 },
-  ctaTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  ctaTitle: { fontSize: 14.5, lineHeight: 19, marginRight: 6 },
-  versionChip: {
-    backgroundColor: COLORS.surfaceSubtle,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  versionText: { fontSize: 8.5, color: COLORS.textSecondary },
-  ctaSubtitle: { marginTop: 4, lineHeight: 16, fontSize: 11 },
-  ctaButton: { marginTop: 12, flexGrow: 1 },
-  statsRow: {
+  statsRowLandscape: { paddingHorizontal: SPACING.screenPadding * 2 },
+  statsBar: {
     flexDirection: 'row',
-    gap: SPACING.itemGap,
-    marginHorizontal: SPACING.screenPadding,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 12,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statCellDivider: {
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
+  },
+  statValue: { fontSize: 18, lineHeight: 22, color: COLORS.textPrimary },
+  statLabel: { marginTop: 2, fontSize: 11, color: COLORS.textSecondary },
+  quickGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+    paddingHorizontal: SPACING.screenPadding,
     marginTop: 12,
   },
-  statsRowLandscape: { marginHorizontal: SPACING.screenPadding * 2 },
-  statCard: {
-    flex: 1,
+  quickGridLandscape: { paddingHorizontal: SPACING.screenPadding * 2 },
+  quickTile: {
+    width: '31.5%',
+    alignItems: 'center',
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.button,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 13,
+    paddingHorizontal: 6,
+  },
+  quickIcon: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  quickLabel: { fontSize: 11, color: COLORS.textPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  feedHeader: {
+    paddingHorizontal: SPACING.screenPadding,
+    marginTop: 22,
+    marginBottom: 10,
+  },
+  emptyCard: {
+    marginHorizontal: SPACING.screenPadding,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
     borderWidth: 1,
     borderColor: COLORS.borderAlt,
-    paddingVertical: 10,
+    padding: 24,
     alignItems: 'center',
     ...SHADOWS.cardStyle,
   },
-  statValue: { fontSize: 17, lineHeight: 21, marginTop: 3 },
-  statLabel: { fontSize: 9, lineHeight: 13, marginTop: 1 },
-  quickRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.itemGap,
-    marginHorizontal: SPACING.screenPadding,
-    marginTop: 12,
-  },
-  quickRowLandscape: { marginHorizontal: SPACING.screenPadding * 2 },
-  liveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: SPACING.screenPadding,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: COLORS.successSoft,
-    borderRadius: RADIUS.button,
-    borderWidth: 1,
-    borderColor: '#BFE9D4',
-  },
-  liveRowLandscape: { marginHorizontal: SPACING.screenPadding * 2 },
-  livePillWrap: { flexDirection: 'row', alignItems: 'center' },
-  livePulse: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: COLORS.success,
-    marginRight: 7,
-  },
-  livePillText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 10,
-    color: COLORS.success,
-    letterSpacing: 0.4,
-  },
-  liveViewAll: { flexDirection: 'row', alignItems: 'center' },
-  liveViewAllText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 10.5,
-    color: COLORS.primary,
-    marginRight: 2,
-  },
-  quickTile: {
-    width: '31%',
-    minWidth: 96,
-    backgroundColor: COLORS.surfaceSubtle,
-    borderRadius: RADIUS.button,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    minHeight: 92,
-  },
-  quickTileLandscape: { minHeight: 72 },
-  quickPressed: { backgroundColor: COLORS.warmCream, transform: [{ scale: 0.98 }] },
-  quickIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: COLORS.surface,
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: COLORS.warmCream,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 7,
+    marginBottom: 12,
   },
-  quickLabel: {
-    fontSize: 10,
-    lineHeight: 14,
-    color: COLORS.textPrimary,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  feedHeader: { marginHorizontal: SPACING.screenPadding, marginTop: SPACING.sectionGap },
+  emptyTitle: { fontSize: 15, textAlign: 'center' },
+  emptyDesc: { marginTop: 6, fontSize: 12, lineHeight: 18, color: COLORS.textSecondary, maxWidth: 280 },
+  emptyBtn: { marginTop: 16, paddingHorizontal: 18 },
   feedCard: {
     marginHorizontal: SPACING.screenPadding,
     marginBottom: 14,
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     borderWidth: 1,
-    borderColor: COLORS.creamSand,
+    borderColor: COLORS.borderAlt,
     overflow: 'hidden',
     ...SHADOWS.cardStyle,
   },
-  feedCardLandscape: { marginHorizontal: SPACING.screenPadding * 2, flexDirection: 'row' },
-  feedScene: { borderWidth: 0 },
-  feedCar: { position: 'absolute', left: 32, bottom: -4 },
-  feedSceneTop: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    right: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  feedSceneBottom: { position: 'absolute', left: 10, bottom: 10 },
-  feedHudText: { marginLeft: 4 },
-  segmentBadge: {
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  segmentBadgeText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 9,
-    color: '#FFFFFF',
-    letterSpacing: 0.4,
-  },
-  liveDotSmall: { width: 5, height: 5, borderRadius: 3, backgroundColor: COLORS.success, marginRight: 5 },
-  feedBody: { padding: SPACING.cardPadding },
-  feedTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  feedTitle: { flex: 1, fontSize: 15.5, lineHeight: 21, paddingRight: 4 },
-  feedPrice: { marginTop: 5, fontSize: 19, color: COLORS.primary },
-  feedSpecs: { marginTop: 4, color: COLORS.textSecondary },
+  feedScene: { borderRadius: 0, borderWidth: 0 },
+  feedBody: { padding: 14 },
+  feedTitle: { fontSize: 15, lineHeight: 20 },
+  feedPrice: { marginTop: 4, fontSize: 15, color: COLORS.primary },
   feedActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  feedBtnAR: { height: 36 },
-  feedBtnBook: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  feedBtnAR: { paddingHorizontal: 12 },
+  feedBtnGhost: {
+    flex: 1,
     height: 36,
-    paddingHorizontal: 12,
-    borderRadius: RADIUS.button,
+    borderRadius: RADIUS.buttonSmall,
     borderWidth: 1,
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.surface,
-  },
-  feedBtnBookText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 11,
-    color: COLORS.primary,
-    marginLeft: 5,
-  },
-  footerCard: {
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
     flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: SPACING.screenPadding,
-    marginTop: 6,
-    padding: SPACING.cardPadding,
-    borderRadius: RADIUS.card,
-    backgroundColor: COLORS.tealSoft,
-    borderWidth: 1,
-    borderColor: '#B4E6EC',
-  },
-  footerMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    gap: 4,
   },
-  footerText: { flex: 1 },
-  footerTitle: { fontSize: 13, lineHeight: 18, marginBottom: 2 },
+  feedBtnGhostText: { fontSize: 10.5, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
+  pressed: { opacity: 0.78 },
 });
 
 export default Step1_HomeScreen;

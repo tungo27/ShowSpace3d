@@ -22,7 +22,7 @@ import type {
   Showroom,
   ShowroomTemplate,
 } from '../types';
-import { createDraftShowroom, OWNER_NAME } from '../data/mockData';
+import { BUSINESS_NAME, createDraftShowroom, OWNER_NAME } from '../data/mockData';
 import {
   clearDraftStorage,
   loadDraft,
@@ -97,7 +97,7 @@ const buildPublished = (showroom: Showroom): PublishedShowroom => {
     sourceShowroomId: showroom.id,
     name: showroom.productInfo.name,
     price: showroom.productInfo.price,
-    templateName: showroom.template?.name ?? 'Showroom Atelier',
+    templateName: showroom.template?.name ?? BUSINESS_NAME,
     templateCategory: showroom.template?.category ?? 'industrial',
     floorMaterial: showroom.floorMaterial,
     lighting: showroom.lighting,
@@ -113,26 +113,42 @@ const buildPublished = (showroom: Showroom): PublishedShowroom => {
 };
 
 const reducer = (state: ShowroomState, action: Action): ShowroomState => {
-  // Publish là bước cuối: sau khi đã Live, mọi chỉnh sửa/undo đều bị chặn.
-  // Chỉ HYDRATE (đọc lại từ storage) và RESET_DRAFT (bắt đầu showroom mới) được phép.
-  if (
-    state.showroom.status === 'published' &&
-    action.type !== 'HYDRATE' &&
-    action.type !== 'RESET_DRAFT' &&
-    action.type !== 'START_NEW_DRAFT'
-  ) {
-    return state;
-  }
-
+  // Luôn cho phép chỉnh sửa qua đủ 10 bước để mọi nút chọn mẫu, bố cục, nội thất,
+  // vị trí, thông tin và ánh sáng luôn hoạt động mượt ngay cả khi đã có showroom trước đó.
   switch (action.type) {
-    case 'HYDRATE':
-      // Bản nháp cũ (SQLite/AsyncStorage) có thể thiếu field → chuẩn hóa trước
-      // khi đưa vào state, nếu không Step 8 gọi segment.includes() sẽ crash.
+    case 'HYDRATE': {
+      const defaults = createDraftShowroom();
+      const normalizedDraft = action.draft ? normalizeShowroom(action.draft) : state.showroom;
+      const existingPlaced = normalizedDraft.placedProducts ?? [];
+      const existingPlacedIds = new Set(existingPlaced.map((item) => item.productId));
+      const mergedPlaced =
+        existingPlaced.length >= defaults.placedProducts.length
+          ? existingPlaced
+          : [
+              ...existingPlaced,
+              ...defaults.placedProducts.filter((item) => !existingPlacedIds.has(item.productId)),
+            ];
+      const hasAnyPlacedFurniture = (normalizedDraft.furniture ?? []).some((item) => item.isPlaced);
+      const syncedFurniture = hasAnyPlacedFurniture
+        ? normalizedDraft.furniture
+        : (normalizedDraft.furniture ?? defaults.furniture).map((item) =>
+            item.id === 'turntable-4m' ? { ...item, isPlaced: true } : item
+          );
+      const cleanedDraft: Showroom = {
+        ...normalizedDraft,
+        coverCarId: normalizedDraft.coverCarId || 'bmw-m8-2020',
+        areaLimit: Math.max(100, normalizedDraft.areaLimit),
+        floorWidth: Math.max(12, normalizedDraft.floorWidth),
+        floorDepth: Math.max(8, normalizedDraft.floorDepth),
+        furniture: syncedFurniture,
+        placedProducts: mergedPlaced,
+      };
       return {
-        showroom: action.draft ? normalizeShowroom(action.draft) : state.showroom,
+        showroom: cleanedDraft,
         published: normalizePublishedList(action.published),
         hydrated: true,
       };
+    }
 
     case 'SET_SCAN': {
       const captured = clamp(Math.round(action.capturedAngles), 0, state.showroom.scanData.totalAngles);

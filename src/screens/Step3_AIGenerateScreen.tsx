@@ -1,23 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  PanResponder,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import StepHeader from '../components/navigation/StepHeader';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import CarIllustration from '../components/viewport/CarIllustration';
 import Model3DViewer from '../components/viewport/Model3DViewer';
-import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
 import { AppButton, AppText, ProgressBar, StatTile } from '../components/ui';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { getCarStudioImage } from '../data/showroomImages';
 import type { RootStackParamList } from '../types/navigation';
 import { isProcessingComplete, isScanComplete, useShowroom } from '../store/showroomStore';
 import { showAlert, showConfirm } from '../utils/alertHelper';
@@ -28,8 +20,6 @@ import {
   RECONSTRUCT_MIN_FRAMES,
 } from '../data/reconstruct3d';
 import type { CapturedFrame } from '../types';
-
-const clampSplit = (value: number): number => Math.max(24, Math.min(76, value));
 
 const timelineIcon = (
   isDone: boolean,
@@ -43,9 +33,8 @@ const Step3_AIGenerateScreen = () => {
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
   const { showroom, dispatch } = useShowroom();
-  const [stageWidth, setStageWidth] = useState(358);
-  const [split, setSplit] = useState(50);
   const [reconstructing, setReconstructing] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'3d' | 'image'>('3d');
   const [jobProgress, setJobProgress] = useState(0);
   const [jobMessage, setJobMessage] = useState('');
   const autoStartedRef = useRef(false);
@@ -53,9 +42,6 @@ const Step3_AIGenerateScreen = () => {
   const autoFramesRef = useRef<CapturedFrame[]>(showroom.scanData.capturedFrames ?? []);
   const autoSourceRef = useRef(showroom.model3D.modelSource);
   const autoScanReadyRef = useRef(isScanComplete(showroom));
-  const stageWidthRef = useRef(stageWidth);
-  const splitRef = useRef(split);
-  const splitStartRef = useRef(split);
 
   const complete = isProcessingComplete(showroom);
   const steps = showroom.model3D.processingSteps;
@@ -67,7 +53,6 @@ const Step3_AIGenerateScreen = () => {
       0
     ) / Math.max(steps.length, 1)
   );
-  const carWidth = Math.min(Math.max(stageWidth - 24, 200), 320);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -77,46 +62,12 @@ const Step3_AIGenerateScreen = () => {
   }, []);
 
   useEffect(() => {
-    stageWidthRef.current = stageWidth;
-  }, [stageWidth]);
-
-  useEffect(() => {
-    splitRef.current = split;
-  }, [split]);
-
-  useEffect(() => {
     if (complete) return;
     const timer = setInterval(() => {
       dispatch({ type: 'ADVANCE_PROCESSING' });
     }, 620);
     return () => clearInterval(timer);
   }, [complete, dispatch]);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        splitStartRef.current = splitRef.current;
-      },
-      onPanResponderMove: (_, gesture) => {
-        const next =
-          splitStartRef.current + (gesture.dx / Math.max(stageWidthRef.current, 1)) * 100;
-        const clamped = clampSplit(next);
-        splitRef.current = clamped;
-        setSplit(clamped);
-      },
-      onPanResponderRelease: () => {
-        splitStartRef.current = splitRef.current;
-      },
-    })
-  ).current;
-
-  const handleStageLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    setStageWidth(nextWidth);
-    stageWidthRef.current = nextWidth;
-  };
 
   const runReconstruction = useCallback(
     async (frames: CapturedFrame[], baseUrl: string, silent = false) => {
@@ -232,88 +183,84 @@ const Step3_AIGenerateScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + SPACING.lg }]}
       >
-        <View style={styles.introRow}>
-          <View style={styles.introText}>
-            <AppText variant="section">Hệ Thống Đang Dựng Mô Hình Xe</AppText>
-            <AppText variant="caption" style={styles.introSub}>
-              Các góc chụp được hợp nhất thành mô hình 3D chi tiết với chất liệu thực tế.
-            </AppText>
-          </View>
-          <View style={styles.percentPill}>
-            <AppText variant="micro" style={styles.percentLabel}>
-              HOÀN TẤT
-            </AppText>
-            <AppText variant="metric" style={styles.percentValue}>
-              {overall}%
-            </AppText>
-          </View>
-        </View>
-
-        <Viewport3DContainer height={isLandscape ? 200 : 268} style={styles.viewport} showGrid gridOpacity={0.8} neon>
-          <View style={StyleSheet.absoluteFill} onLayout={handleStageLayout}>
-            <View style={[StyleSheet.absoluteFill, styles.carLayer]}>
-              <Model3DViewer
-                carId={showroom.coverCarId}
-                modelUri={showroom.model3D.modelUri}
-                height={244}
-              />
-            </View>
-
-            <View style={[styles.wireframeClip, { width: `${split}%` }]} pointerEvents="none">
-              <View style={[styles.carLayer, { width: stageWidth }]}>
-                <CarIllustration
-                  width={carWidth}
-                  height={150}
-                  bodyColor={COLORS.metalMid}
-                  accentColor={COLORS.teal}
-                  wireframe
+        <Viewport3DContainer
+          height={isLandscape ? 200 : 268}
+          style={styles.viewport}
+          showGrid={false}
+          neon
+          environment="showroom"
+          templateCategory={showroom.template?.category ?? 'luxury'}
+          floorColor={showroom.floorMaterial?.swatch}
+        >
+          {previewMode === '3d' ? (
+            <View style={StyleSheet.absoluteFill}>
+              <View style={[StyleSheet.absoluteFill, styles.carLayer]}>
+                <Model3DViewer
+                  carId={showroom.coverCarId}
+                  modelUri={showroom.model3D.modelUri}
+                  height={252}
+                  showAttribution={false}
                 />
               </View>
             </View>
-
-            <View style={styles.stageTop}>
-              <GlassHUD dark>
-                <Ionicons name="scan-outline" size={11} color={COLORS.teal} />
-                <HUDText style={styles.stageTopText}>QUÉT ĐỘ CHÍNH XÁC CAO</HUDText>
-              </GlassHUD>
-              <GlassHUD dark>
-                <View style={styles.liveDot} />
-                <HUDText style={styles.stageTopText}>MÔ HÌNH 3D</HUDText>
-              </GlassHUD>
-            </View>
-
-            <View
-              style={[styles.splitHandle, { left: `${split}%` }]}
-              {...panResponder.panHandlers}
-            >
-              <View style={styles.dividerLine} />
-              <View style={styles.dividerKnob}>
-                <Ionicons name="swap-horizontal" size={12} color={COLORS.onPrimary} />
-              </View>
-            </View>
-
-            <View style={styles.stageLabels} pointerEvents="none">
-              <GlassHUD dark>
-                <HUDText>DẠNG LƯỚI</HUDText>
-              </GlassHUD>
-              <GlassHUD dark>
-                <HUDText>BẢN ĐẦY ĐỦ</HUDText>
-              </GlassHUD>
-            </View>
-
-            <View style={styles.bakingBadge} pointerEvents="none">
-              <Ionicons name="color-palette-outline" size={14} color={COLORS.accentLight} />
-              <HUDText style={styles.bakingText}>
-                {complete
-                  ? 'Đã hoàn tất chất liệu sơn, chrome và kính.'
-                  : `Đang xử lý chất liệu — Sơn & Nội thất (${running?.progress ?? 92}%)`}
-              </HUDText>
-            </View>
-          </View>
+          ) : (
+            <Image
+              source={
+                (showroom.scanData.capturedFrames?.length ?? 0) > 0
+                  ? { uri: showroom.scanData.capturedFrames[showroom.scanData.capturedFrames.length - 1].uri }
+                  : getCarStudioImage(showroom.coverCarId)
+              }
+              style={styles.createdCarImage}
+              resizeMode="cover"
+            />
+          )}
         </Viewport3DContainer>
-        <AppText variant="caption" align="center" style={styles.dragHint}>
-          Kéo thanh giữa để so sánh dạng lưới và bản render hoàn chỉnh.
-        </AppText>
+
+        {/* CHUYỂN XEM MÔ HÌNH 3D / HÌNH ẢNH XE ĐÃ TẠO (KHÔNG CHO CHỌN LẠI LOẠI XE) */}
+        <View style={styles.previewSwitchRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPreviewMode('3d')}
+            style={({ pressed }) => [
+              styles.previewSwitchBtn,
+              previewMode === '3d' && styles.previewSwitchBtnActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="cube-outline"
+              size={14}
+              color={previewMode === '3d' ? COLORS.onPrimary : COLORS.textPrimary}
+            />
+            <AppText
+              variant="caption"
+              style={[styles.previewSwitchText, previewMode === '3d' && styles.previewSwitchTextActive]}
+            >
+              Mô hình 3D của xe
+            </AppText>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPreviewMode('image')}
+            style={({ pressed }) => [
+              styles.previewSwitchBtn,
+              previewMode === 'image' && styles.previewSwitchBtnActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="image-outline"
+              size={14}
+              color={previewMode === 'image' ? COLORS.onPrimary : COLORS.textPrimary}
+            />
+            <AppText
+              variant="caption"
+              style={[styles.previewSwitchText, previewMode === 'image' && styles.previewSwitchTextActive]}
+            >
+              Hình ảnh xe đã tạo
+            </AppText>
+          </Pressable>
+        </View>
 
         <View style={styles.statsCard}>
           <View style={styles.statsHeader}>
@@ -529,13 +476,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: 24,
   },
-  wireframeClip: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    overflow: 'hidden',
-  },
   stageTop: {
     position: 'absolute',
     top: 12,
@@ -547,29 +487,6 @@ const styles = StyleSheet.create({
   },
   stageTopText: { marginLeft: 4, fontSize: 8.5, color: COLORS.onPrimary },
   liveDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: COLORS.success },
-  splitHandle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 44,
-    marginLeft: -22,
-    alignItems: 'center',
-    zIndex: 6,
-  },
-  dividerLine: { width: 2, flex: 1, backgroundColor: COLORS.accent, opacity: 0.85 },
-  dividerKnob: {
-    position: 'absolute',
-    top: '46%',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.surface,
-    ...SHADOWS.orangeGlowStyle,
-  },
   stageLabels: {
     position: 'absolute',
     left: 12,
@@ -595,7 +512,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   bakingText: { flex: 1, marginLeft: 7, fontSize: 9.5, lineHeight: 14, color: 'rgba(255,255,255,0.88)' },
-  dragHint: { marginTop: 7, fontSize: 10, lineHeight: 14 },
   statsCard: {
     marginTop: 12,
     backgroundColor: COLORS.surface,
@@ -650,7 +566,7 @@ const styles = StyleSheet.create({
   timelineConnector: { width: 1, flex: 1, backgroundColor: COLORS.border, marginVertical: 2 },
   timelineBody: { flex: 1, paddingBottom: 12, paddingLeft: 8 },
   timelineTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  timelineStepTitle: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 12, lineHeight: 16 },
+  timelineStepTitle: { flex: 1, fontFamily: 'OpenSans_600SemiBold', fontSize: 12, lineHeight: 16 },
   timelineStatus: { fontSize: 8.5, marginLeft: 6, fontVariant: ['tabular-nums'] },
   timelineDesc: { marginTop: 2, fontSize: 10, lineHeight: 14 },
   timelineProgress: { marginTop: 6 },
@@ -678,6 +594,25 @@ const styles = StyleSheet.create({
   quickTestButton: { height: 34, paddingHorizontal: 10 },
   cta: { marginTop: 16 },
   footnote: { marginTop: 8, fontSize: 10, lineHeight: 15 },
+  createdCarImage: { width: '100%', height: '100%' },
+  previewSwitchRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  previewSwitchBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: RADIUS.buttonSmall,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    ...SHADOWS.cardStyle,
+  },
+  previewSwitchBtnActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  previewSwitchText: { fontSize: 11.5, color: COLORS.textPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  previewSwitchTextActive: { color: COLORS.onPrimary },
+  pressed: { opacity: 0.78 },
 });
 
 export default Step3_AIGenerateScreen;

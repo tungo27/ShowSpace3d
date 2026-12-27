@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     elevation: 5,
   },
-  text: { fontFamily: 'Inter_600SemiBold', fontSize: 9.5, lineHeight: 13 },
+  text: { fontFamily: 'OpenSans_600SemiBold', fontSize: 9.5, lineHeight: 13 },
 });
 
 export default GlassHUD;

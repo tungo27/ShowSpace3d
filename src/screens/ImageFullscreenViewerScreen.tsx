@@ -42,7 +42,7 @@ const ImageFullscreenViewerScreen = () => {
         </View>
 
         <ScrollView contentContainerStyle={styles.content}>
-          <Viewport3DContainer height={380}>
+          <Viewport3DContainer height={380} environment="showroom" floorColor={showroom.floorMaterial?.swatch}>
             <View style={styles.carWrap}>
               <Model3DViewer
                 carId={showroom.coverCarId}

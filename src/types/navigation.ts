@@ -2,7 +2,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
-  Step2_CameraScan360: undefined;
+  Step2_CameraScan360: { initialMode?: 'scan360' | 'photo' } | undefined;
   Step3_AIGenerate3D: undefined;
   Step4_ChooseShowroomTemplate: undefined;
   Step5_AISmartLayout: undefined;

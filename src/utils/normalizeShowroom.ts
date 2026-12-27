@@ -10,7 +10,7 @@ import type {
   Showroom,
   ShowroomTemplate,
 } from '../types';
-import { createDraftShowroom } from '../data/mockData';
+import { BUSINESS_NAME, createDraftShowroom } from '../data/mockData';
 import { normalizePlacedProducts } from './normalizeProduct';
 
 /**
@@ -118,20 +118,34 @@ const normalizeFurnitureList = (value: unknown, fallback: FurnitureItem[]): Furn
   return items.length > 0 ? items : fallback;
 };
 
+const migrateBusinessBrand = (value: string, fallback: string): string => {
+  if (!value.trim()) return fallback;
+  if (/showspace auto gallery|showspace 3d atelier|showspace atelier|minh tú auto|hà nội/i.test(value)) {
+    return value
+      .replace(/ShowSpace Auto Gallery Hà Nội/gi, BUSINESS_NAME)
+      .replace(/ShowSpace 3D Atelier Hà Nội/gi, BUSINESS_NAME)
+      .replace(/ShowSpace Auto Gallery/gi, BUSINESS_NAME)
+      .replace(/ShowSpace Atelier/gi, BUSINESS_NAME)
+      .replace(/Minh Tú Auto Studio/gi, BUSINESS_NAME)
+      .replace(/Hà Nội/gi, 'Đà Nẵng');
+  }
+  return value;
+};
+
 /** Luôn trả về ProductInfo đầy đủ, không bao giờ có undefined. */
 export const normalizeProductInfo = (value: unknown): ProductInfo => {
   const defaults = createDraftShowroom().productInfo;
   const source = asObject(value);
   return {
     name: asString(source.name, defaults.name),
-    workshop: asString(source.workshop, defaults.workshop),
+    workshop: migrateBusinessBrand(asString(source.workshop, defaults.workshop), defaults.workshop),
     price: asNumber(source.price, defaults.price),
     negotiable: asBoolean(source.negotiable, defaults.negotiable),
     segment: asStringArray(source.segment, defaults.segment),
     engineSpecs: asString(source.engineSpecs, defaults.engineSpecs),
     drivetrainSpecs: asString(source.drivetrainSpecs, defaults.drivetrainSpecs),
     features: asStringArray(source.features, defaults.features),
-    story: asString(source.story, defaults.story),
+    story: migrateBusinessBrand(asString(source.story, defaults.story), defaults.story),
   };
 };
 
@@ -247,7 +261,7 @@ const normalizePublishedItem = (value: unknown): PublishedShowroom | null => {
     sourceShowroomId: asString(source.sourceShowroomId, source.id),
     name: asString(source.name, defaults.productInfo.name),
     price: Math.max(0, asNumber(source.price, defaults.productInfo.price)),
-    templateName: asString(source.templateName, defaults.template?.name ?? 'Showroom Atelier'),
+    templateName: asString(source.templateName, defaults.template?.name ?? BUSINESS_NAME),
     templateCategory:
       category === 'luxury' || category === 'studio' || category === 'industrial' || category === 'cyber'
         ? category
@@ -270,7 +284,7 @@ const normalizePublishedItem = (value: unknown): PublishedShowroom | null => {
     segment: asStringArray(source.segment, defaults.productInfo.segment),
     coverCarId: asString(source.coverCarId, defaults.coverCarId),
     ownerName: asString(source.ownerName, defaults.name),
-    workshop: asString(source.workshop, defaults.productInfo.workshop),
+    workshop: migrateBusinessBrand(asString(source.workshop, defaults.productInfo.workshop), defaults.productInfo.workshop),
     snapshot: source.snapshot ? normalizeShowroom(source.snapshot) : undefined,
   };
 };

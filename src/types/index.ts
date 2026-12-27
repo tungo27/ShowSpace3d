@@ -34,6 +34,7 @@ export type {
   AvatarId,
   AvatarModelId,
   VoiceId,
+  IntonationId,
   CommunicationStyle,
   ReceptionistLanguage,
   ScriptAction,

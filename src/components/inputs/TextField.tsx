@@ -125,7 +125,7 @@ const TextField = ({
 const styles = StyleSheet.create({
   wrapper: { marginBottom: 14 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  label: { color: COLORS.textSecondary, fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  label: { color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold', fontSize: 12 },
   required: { color: COLORS.error, fontSize: 12 },
   counter: { fontSize: 10.5, color: COLORS.textSecondary },
   field: {
@@ -150,11 +150,11 @@ const styles = StyleSheet.create({
   fieldError: { borderColor: COLORS.error, backgroundColor: '#FFF8F7' },
   fieldDisabled: { backgroundColor: COLORS.surfaceSubtle },
   icon: { marginRight: 8 },
-  affix: { color: COLORS.textSecondary, fontFamily: 'Inter_600SemiBold', marginRight: 4 },
-  suffix: { color: COLORS.textSecondary, fontFamily: 'Inter_600SemiBold', marginLeft: 6 },
+  affix: { color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold', marginRight: 4 },
+  suffix: { color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold', marginLeft: 6 },
   input: {
     flex: 1,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'OpenSans_400Regular',
     fontSize: 14,
     color: COLORS.textPrimary,
     paddingVertical: 0,
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   inputMultiline: { textAlignVertical: 'top', minHeight: 86, lineHeight: 20, paddingTop: 2 },
   inputDisabled: { color: COLORS.textSecondary },
   helper: { marginTop: 5, fontSize: 11, color: COLORS.textSecondary },
-  error: { marginTop: 5, fontSize: 11, color: COLORS.error, fontFamily: 'Inter_500Medium' },
+  error: { marginTop: 5, fontSize: 11, color: COLORS.error, fontFamily: 'OpenSans_500Medium' },
 });
 
 export default TextField;

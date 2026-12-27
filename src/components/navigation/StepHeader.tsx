@@ -10,6 +10,18 @@ import { COLORS, RADIUS, SHADOWS } from '../../theme';
 import type { RootStackParamList } from '../../types';
 import { isStepComplete, useShowroom } from '../../store/showroomStore';
 
+const STEP_ROUTES: Record<number, keyof RootStackParamList> = {
+  2: 'Step2_CameraScan360',
+  3: 'Step3_AIGenerate3D',
+  4: 'Step4_ChooseShowroomTemplate',
+  5: 'Step5_AISmartLayout',
+  6: 'Step6_AddFurnitureDecor',
+  7: 'Step7_AdjustPositionScale',
+  8: 'Step8_ProductInfoForm',
+  9: 'Step9_LightingMaterials',
+  10: 'Step10_PublishQRAR',
+};
+
 interface StepHeaderProps {
   step: number;
   title: string;
@@ -74,18 +86,35 @@ const StepHeader = ({
         {Array.from({ length: 10 }).map((_, index) => {
           const stepNumber = index + 1;
           const completed = stepNumber < step ? isStepComplete(showroom, stepNumber) : false;
+          const jumpToStep = () => {
+            if (stepNumber === step) return;
+            if (stepNumber === 1) {
+              goHome();
+              return;
+            }
+            const routeName = STEP_ROUTES[stepNumber];
+            if (routeName) navigation.navigate(routeName as never);
+          };
           return (
-            <View
+            <Pressable
               key={`step-segment-${stepNumber}`}
-              style={[
-                styles.segment,
-                stepNumber === step
-                  ? styles.segmentActive
-                  : completed
-                  ? styles.segmentDone
-                  : styles.segmentIdle,
-              ]}
-            />
+              accessibilityRole="button"
+              accessibilityLabel={`Đi tới bước ${stepNumber}`}
+              onPress={jumpToStep}
+              hitSlop={6}
+              style={styles.segmentTouch}
+            >
+              <View
+                style={[
+                  styles.segment,
+                  stepNumber === step
+                    ? styles.segmentActive
+                    : completed
+                    ? styles.segmentDone
+                    : styles.segmentIdle,
+                ]}
+              />
+            </Pressable>
           );
         })}
       </View>
@@ -135,14 +164,15 @@ const styles = StyleSheet.create({
     marginBottom: 1,
   },
   title: {
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 12.5,
     lineHeight: 17,
     color: COLORS.textPrimary,
     textAlign: 'center',
   },
   progressRow: { flexDirection: 'row', gap: 3, marginTop: 8 },
-  segment: { flex: 1, height: 3, borderRadius: 2 },
+  segmentTouch: { flex: 1, paddingVertical: 5 },
+  segment: { width: '100%', height: 4, borderRadius: 2 },
   segmentActive: { backgroundColor: COLORS.primary },
   segmentDone: { backgroundColor: COLORS.accentLight },
   segmentIdle: { backgroundColor: COLORS.border },

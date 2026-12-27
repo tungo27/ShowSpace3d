@@ -5,17 +5,10 @@ import React, {
   useRef,
   type ReactNode,
 } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
-import CarIllustration from '../viewport/CarIllustration';
+import { getCarStudioImage } from '../../data/showroomImages';
 import AppText from '../ui/AppText';
 import { showAlert } from '../../utils/alertHelper';
 import { COLORS, RADIUS } from '../../theme';
@@ -122,7 +115,11 @@ const CameraViewport = forwardRef<CameraViewportHandle, CameraViewportProps>(
       return (
         <View style={[styles.root, { height }, style]}>
           <View style={styles.mockScene} pointerEvents="none">
-            <CarIllustration width={260} height={122} bodyColor={COLORS.carSilver} accentColor={COLORS.teal} reflection />
+            <Image
+              source={getCarStudioImage('bmw-m8-2020')}
+              style={{ width: '100%', height: '100%', opacity: 0.9 }}
+              resizeMode="cover"
+            />
           </View>
           <View style={styles.webNotice} pointerEvents="box-none">
             <AppText variant="micro" style={styles.webNoticeText}>

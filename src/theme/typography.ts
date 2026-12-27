@@ -3,65 +3,62 @@ import type { TextStyle } from 'react-native';
 /**
  * Font Family đã nạp bằng expo-font trong App.tsx.
  * Tên family phải khớp chính xác với key truyền vào useFonts().
+ * Toàn bộ typography của showspace3d dùng font OpenSans nội bộ.
  */
 export const FONT_NAMES = {
-  montserratRegular: 'OpenSans_400Regular',
-  montserratMedium: 'OpenSans_500Medium',
-  montserratSemiBold: 'OpenSans_600SemiBold',
-  montserratBold: 'OpenSans_700Bold',
-  montserratExtraBold: 'OpenSans_800ExtraBold',
-  interRegular: 'OpenSans_400Regular',
-  interMedium: 'OpenSans_500Medium',
-  interSemiBold: 'OpenSans_600SemiBold',
-  interBold: 'OpenSans_700Bold',
+  openSansRegular: 'OpenSans_400Regular',
+  openSansMedium: 'OpenSans_500Medium',
+  openSansSemiBold: 'OpenSans_600SemiBold',
+  openSansBold: 'OpenSans_700Bold',
+  openSansExtraBold: 'OpenSans_800ExtraBold',
 } as const;
 
 export const TYPOGRAPHY = {
   heroDisplay: {
-    fontFamily: FONT_NAMES.montserratExtraBold,
+    fontFamily: FONT_NAMES.openSansExtraBold,
     fontSize: 24,
     lineHeight: 30,
   } as TextStyle,
   sectionTitle: {
-    fontFamily: FONT_NAMES.montserratBold,
+    fontFamily: FONT_NAMES.openSansBold,
     fontSize: 19,
     lineHeight: 25,
     color: '#17233D',
   } as TextStyle,
   cardTitle: {
-    fontFamily: FONT_NAMES.montserratSemiBold,
+    fontFamily: FONT_NAMES.openSansSemiBold,
     fontSize: 15,
     lineHeight: 21,
     color: '#17233D',
   } as TextStyle,
   bodyText: {
-    fontFamily: FONT_NAMES.interRegular,
+    fontFamily: FONT_NAMES.openSansRegular,
     fontSize: 13.5,
     lineHeight: 20,
     color: '#28232A',
   } as TextStyle,
   caption: {
-    fontFamily: FONT_NAMES.interMedium,
+    fontFamily: FONT_NAMES.openSansMedium,
     fontSize: 11.5,
     lineHeight: 16,
     color: '#71666A',
   } as TextStyle,
   microTag: {
-    fontFamily: FONT_NAMES.interBold,
+    fontFamily: FONT_NAMES.openSansBold,
     fontSize: 10,
     lineHeight: 14,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   } as TextStyle,
   price: {
-    fontFamily: FONT_NAMES.montserratBold,
+    fontFamily: FONT_NAMES.openSansBold,
     fontSize: 19,
     lineHeight: 24,
     color: '#17233D',
     fontVariant: ['tabular-nums'],
   } as TextStyle,
   metric: {
-    fontFamily: FONT_NAMES.montserratBold,
+    fontFamily: FONT_NAMES.openSansBold,
     fontSize: 18,
     lineHeight: 22,
     color: '#17233D',

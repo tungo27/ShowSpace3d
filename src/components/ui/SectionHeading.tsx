@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   sectionTextBlock: { flex: 1, paddingRight: 12 },
   sectionSubtitle: { marginTop: 3 },
   action: { flexDirection: 'row', alignItems: 'center', paddingBottom: 2 },
-  actionLabel: { color: COLORS.primary, fontFamily: 'Inter_600SemiBold' },
+  actionLabel: { color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
   pressed: { opacity: 0.7 },
   note: {
     flexDirection: 'row',

@@ -90,12 +90,17 @@ const AIScanCenterScreen = () => {
         <TabHeading
           eyebrow="SPATIAL INTELLIGENCE"
           title="AI Scan Center"
-          subtitle="Trung tâm quét và tái tạo mô hình 3D tại ShowSpace Auto Gallery."
+          subtitle="Trung tâm quét và tái tạo mô hình 3D tại HosapiTech Đà Nẵng."
         />
 
         {/* DARK VIEWPORT PREVIEW */}
         <View style={styles.previewWrap}>
-          <Viewport3DContainer height={292} style={styles.viewport}>
+          <Viewport3DContainer
+            height={292}
+            style={styles.viewport}
+            environment="showroom"
+            floorColor={showroom.floorMaterial?.swatch}
+          >
             <View style={[StyleSheet.absoluteFill, styles.carSlot]}>
               <Model3DViewer
                 carId={showroom.coverCarId}
@@ -237,12 +242,21 @@ const AIScanCenterScreen = () => {
         />
 
         <AppButton
-          label="Mở Camera Quét 360°"
+          label="Luồng 1: Mở Camera Quét 360°"
           icon="scan-circle-outline"
           iconPosition="right"
           size="lg"
-          onPress={() => navigation.navigate('Step2_CameraScan360')}
+          onPress={() => navigation.navigate('Step2_CameraScan360', { initialMode: 'scan360' })}
           style={styles.cta}
+        />
+        <AppButton
+          label="Luồng 2: Chụp Hình Ảnh Xe"
+          icon="camera-outline"
+          iconPosition="right"
+          variant="secondary"
+          size="lg"
+          onPress={() => navigation.navigate('Step2_CameraScan360', { initialMode: 'photo' })}
+          style={styles.ctaSecondary}
         />
       </ScrollView>
     </View>
@@ -336,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   progressPercentText: {
-    fontFamily: 'Montserrat_800ExtraBold',
+    fontFamily: 'OpenSans_800ExtraBold',
     fontSize: 15,
     color: COLORS.tealDeep,
     fontVariant: ['tabular-nums'],
@@ -381,7 +395,7 @@ const styles = StyleSheet.create({
   },
   modeText: { flex: 1, paddingRight: 6 },
   modeTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  modeTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 12.5, lineHeight: 17 },
+  modeTitle: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12.5, lineHeight: 17 },
   modeBadge: {
     marginLeft: 6,
     borderRadius: RADIUS.pill,
@@ -393,6 +407,7 @@ const styles = StyleSheet.create({
   modeDesc: { fontSize: 9.5, lineHeight: 13, marginTop: 2 },
   note: { marginHorizontal: SPACING.screenPadding, marginTop: 4 },
   cta: { marginHorizontal: SPACING.screenPadding, marginTop: 14 },
+  ctaSecondary: { marginHorizontal: SPACING.screenPadding, marginTop: 10 },
 });
 
 export default AIScanCenterScreen;

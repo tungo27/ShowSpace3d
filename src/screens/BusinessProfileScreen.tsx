@@ -15,6 +15,7 @@ import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { AnalyticsSummary, RootStackParamList } from '../types';
 import { showAlert, showConfirm } from '../utils/alertHelper';
 import { useShowroom } from '../store/showroomStore';
+import { useLanguage } from '../store/languageStore';
 import { OWNER_PROFILE_SHARE_URL } from '../utils/shareUrl';
 import {
   DEFAULT_RECONSTRUCT_URL,
@@ -100,6 +101,7 @@ const BusinessProfileScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { showroom, published } = useShowroom();
+  const { isEnglish, toggleLanguage } = useLanguage();
   const [profile, setProfile] = useState<BusinessProfile>(DEFAULT_BUSINESS_PROFILE);
   const [draftProfile, setDraftProfile] = useState<BusinessProfile>(DEFAULT_BUSINESS_PROFILE);
   const [summary, setSummary] = useState<AnalyticsSummary>(EMPTY_SUMMARY);
@@ -229,7 +231,15 @@ const BusinessProfileScreen = () => {
     <View style={styles.root}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={[styles.headerWrap, { paddingTop: insets.top + 10 }]}>
-          <Viewport3DContainer height={172} showGrid gridOpacity={0.7}>
+          <Viewport3DContainer
+            height={184}
+            showGrid
+            gridOpacity={0.7}
+            environment="showroom"
+            neon={false}
+            style={styles.headerViewport}
+            floorColor={showroom.floorMaterial?.swatch}
+          >
             <Model3DViewer
               carId={showroom.coverCarId}
               modelUri={showroom.model3D.modelUri}
@@ -424,7 +434,7 @@ const BusinessProfileScreen = () => {
                 label="Tên doanh nghiệp"
                 value={draftProfile.businessName}
                 onChangeText={(value) => setDraftProfile((prev) => ({ ...prev, businessName: value }))}
-                placeholder="vd: ShowSpace Auto Gallery Hà Nội"
+                placeholder="vd: HosapiTech Đà Nẵng"
                 icon="business-outline"
               />
               <TextField
@@ -438,7 +448,7 @@ const BusinessProfileScreen = () => {
                 label="Mã số thuế"
                 value={draftProfile.taxCode}
                 onChangeText={(value) => setDraftProfile((prev) => ({ ...prev, taxCode: value }))}
-                placeholder="vd: 0101234567"
+                placeholder="vd: 0401986868"
                 icon="receipt-outline"
               />
               <TextField
@@ -452,7 +462,7 @@ const BusinessProfileScreen = () => {
                 label="Điện thoại"
                 value={draftProfile.phone}
                 onChangeText={(value) => setDraftProfile((prev) => ({ ...prev, phone: value }))}
-                placeholder="vd: 1900 6868"
+                placeholder="vd: 0236 388 6868"
                 keyboardType="phone-pad"
                 icon="call-outline"
               />
@@ -460,7 +470,7 @@ const BusinessProfileScreen = () => {
                 label="Email"
                 value={draftProfile.email}
                 onChangeText={(value) => setDraftProfile((prev) => ({ ...prev, email: value }))}
-                placeholder="vd: ngominhtu@gmail.com"
+                placeholder="vd: contact@hosapitech.vn"
                 keyboardType="email-address"
                 icon="mail-outline"
               />
@@ -468,7 +478,7 @@ const BusinessProfileScreen = () => {
                 label="Website"
                 value={draftProfile.website}
                 onChangeText={(value) => setDraftProfile((prev) => ({ ...prev, website: value }))}
-                placeholder="vd: showspace.minhtu.vn"
+                placeholder="vd: hosapitech.vn"
                 keyboardType="url"
                 icon="globe-outline"
               />
@@ -508,6 +518,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingBottom: 110 },
   headerWrap: { paddingHorizontal: SPACING.screenPadding },
+  headerViewport: { borderColor: COLORS.creamSand, ...SHADOWS.cardStyle },
   headerCar: { position: 'absolute', right: -26, bottom: -18, opacity: 0.92 },
   headerOverlay: { padding: 15, justifyContent: 'flex-start' },
   headerBadge: { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 4 },
@@ -515,7 +526,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     marginTop: 12,
     maxWidth: 240,
-    fontFamily: 'Montserrat_800ExtraBold',
+    fontFamily: 'OpenSans_800ExtraBold',
     fontSize: 19,
     lineHeight: 25,
   },
@@ -541,7 +552,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 12,
   },
-  avatarText: { fontFamily: 'Montserrat_800ExtraBold', fontSize: 18, color: COLORS.onPrimary },
+  avatarText: { fontFamily: 'OpenSans_800ExtraBold', fontSize: 18, color: COLORS.onPrimary },
   profileText: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
   profileName: { fontSize: 16, lineHeight: 21, marginRight: 6 },
@@ -574,7 +585,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.button,
     borderWidth: 1,
-    borderColor: COLORS.borderAlt,
+    borderColor: COLORS.creamSand,
     ...SHADOWS.cardStyle,
   },
   statValue: { fontSize: 17, lineHeight: 21, fontVariant: ['tabular-nums'] },
@@ -586,7 +597,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     borderWidth: 1,
-    borderColor: COLORS.borderAlt,
+    borderColor: COLORS.creamSand,
     ...SHADOWS.cardStyle,
   },
   cardTitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
@@ -613,7 +624,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     borderWidth: 1,
-    borderColor: COLORS.borderAlt,
+    borderColor: COLORS.creamSand,
     ...SHADOWS.cardStyle,
   },
   menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11 },

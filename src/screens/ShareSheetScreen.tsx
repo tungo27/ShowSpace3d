@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import CarIllustration from '../components/viewport/CarIllustration';
+import Model3DViewer from '../components/viewport/Model3DViewer';
 import QRCodeReal from '../components/viewport/QRCodeReal';
 import { recordAnalyticsEvent } from '../data/analytics';
 import AppText from '../components/ui/AppText';
@@ -37,7 +37,7 @@ const SHARE_TARGETS: {
   {
     id: 'facebook',
     label: 'Facebook',
-    detail: 'Đăng lên trang ShowSpace Auto Gallery',
+    detail: 'Đăng lên trang HosapiTech Đà Nẵng',
     icon: 'logo-facebook',
     color: '#4A90E2',
   },
@@ -131,7 +131,7 @@ const ShareSheetScreen = () => {
               Gửi không gian AR tới khách hàng
             </AppText>
             <AppText variant="caption" style={styles.subtitle}>
-              ShowSpace Auto Gallery
+              HosapiTech Đà Nẵng
             </AppText>
           </View>
           <Pressable
@@ -147,14 +147,22 @@ const ShareSheetScreen = () => {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           {/* PREVIEW */}
           <View style={styles.preview}>
-            <Viewport3DContainer height={116} style={styles.previewViewport} neon={false}>
+            <Viewport3DContainer
+              height={116}
+              style={styles.previewViewport}
+              neon={false}
+              environment="showroom"
+              floorColor={showroom.floorMaterial?.swatch}
+            >
               <View style={[StyleSheet.absoluteFill, styles.previewCarSlot]}>
-                <CarIllustration
-                  width={190}
+                <Model3DViewer
+                  carId={coverCar.id}
+                  modelUri={showroom.model3D.modelUri}
                   height={90}
-                  bodyColor={coverCar.accentColor}
-                  accentColor={COLORS.teal}
-                  reflection
+                  autoRotate={false}
+                  interactive={false}
+                  showAttribution={false}
+                  style={{ width: 190 }}
                 />
               </View>
             </Viewport3DContainer>
@@ -369,7 +377,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   qrTitleText: { flex: 1 },
-  qrTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 11, lineHeight: 15, color: COLORS.onPrimary },
+  qrTitle: { fontFamily: 'OpenSans_600SemiBold', fontSize: 11, lineHeight: 15, color: COLORS.onPrimary },
   qrSub: { fontSize: 8, lineHeight: 11, marginTop: 1, color: 'rgba(255,255,255,0.5)' },
   qrToggle: {
     borderRadius: RADIUS.pill,
@@ -379,7 +387,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  qrToggleText: { fontSize: 9.5, color: COLORS.onPrimary, fontFamily: 'Inter_600SemiBold' },
+  qrToggleText: { fontSize: 9.5, color: COLORS.onPrimary, fontFamily: 'OpenSans_600SemiBold' },
   qrBody: { flexDirection: 'row', marginTop: 10, alignItems: 'center' },
   qrFrame: {
     padding: 6,
@@ -413,7 +421,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
   },
-  copyBadgeText: { fontFamily: 'Inter_600SemiBold', fontSize: 8.5, color: COLORS.onPrimary, marginLeft: 4 },
+  copyBadgeText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 8.5, color: COLORS.onPrimary, marginLeft: 4 },
   targetLabel: {
     fontSize: 8,
     color: 'rgba(255,255,255,0.5)',
@@ -457,7 +465,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeCtaText: { fontFamily: 'Inter_700Bold', fontSize: 13, color: COLORS.onPrimary },
+  closeCtaText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: COLORS.onPrimary },
 });
 
 export default ShareSheetScreen;

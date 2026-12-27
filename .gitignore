@@ -5,7 +5,22 @@ dist/
 dist-check/
 web-build/
 *.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
 .DS_Store
+Thumbs.db
+.vscode/
+
+# Secrets & local signing keys
+.env
+.env.*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
 
 # Vibe-code / project memory — KHÔNG đẩy lên remote
 AGENTS.md
@@ -17,3 +32,4 @@ export_*.js
 Email evidence 1.png
 Email evidence 2.png
 lỗi render .png
+feature-screenshots/

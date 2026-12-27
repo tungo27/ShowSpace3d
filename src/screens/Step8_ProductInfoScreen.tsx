@@ -14,7 +14,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import StepHeader from '../components/navigation/StepHeader';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import CarIllustration from '../components/viewport/CarIllustration';
+import Model3DViewer from '../components/viewport/Model3DViewer';
 import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
 import TextField from '../components/inputs/TextField';
 import ToggleSwitch from '../components/inputs/ToggleSwitch';
@@ -99,7 +99,7 @@ const Step8_ProductInfoForm = () => {
   const applyAiStory = () => {
     showConfirm(
       'Tối ưu câu chuyện bằng AI',
-      'AI sẽ viết lại mô tả theo giọng ShowSpace Atelier cao cấp. Bạn vẫn có thể chỉnh sửa sau.',
+      'AI sẽ viết lại mô tả theo phong cách HosapiTech Đà Nẵng cao cấp. Bạn vẫn có thể chỉnh sửa sau.',
       () => {
         dispatch({ type: 'UPDATE_PRODUCT_INFO', patch: { story: AI_STORY_SUGGESTION } });
         setAiApplied(true);
@@ -153,11 +153,22 @@ const Step8_ProductInfoForm = () => {
               <Viewport3DContainer
                 height={96}
                 neon={false}
-                gridOpacity={0.8}
+                showGrid={false}
                 style={styles.previewViewport}
+                environment="showroom"
+                templateCategory={showroom.template?.category ?? 'luxury'}
+                floorColor={showroom.floorMaterial?.swatch}
               >
                 <View style={styles.previewCarSlot}>
-                  <CarIllustration width={150} height={72} accentColor={COLORS.teal} />
+                  <Model3DViewer
+                    carId={showroom.coverCarId}
+                    modelUri={showroom.model3D.modelUri}
+                    height={72}
+                    autoRotate={false}
+                    interactive={false}
+                    showAttribution={false}
+                    style={{ width: 150 }}
+                  />
                 </View>
                 <View style={styles.previewChip}>
                   <GlassHUD dark>
@@ -199,7 +210,7 @@ const Step8_ProductInfoForm = () => {
                 dispatch({ type: 'UPDATE_PRODUCT_INFO', patch: { name: text } });
                 if (text.trim().length >= 5) setNameError('');
               }}
-              placeholder="Ví dụ: Mercedes-Benz C300 AMG 2025"
+              placeholder="Ví dụ: BMW M8 Competition 2020"
               icon="pricetag-outline"
               maxLength={90}
               error={nameError}
@@ -391,7 +402,7 @@ const Step8_ProductInfoForm = () => {
               <View style={styles.aiApplied}>
                 <Ionicons name="sparkles" size={12} color={COLORS.accent} />
                 <AppText variant="caption" style={styles.aiAppliedText}>
-                  AI đã viết lại câu chuyện theo giọng điệu ShowSpace cao cấp.
+                  AI đã viết lại câu chuyện theo phong cách HosapiTech Đà Nẵng cao cấp.
                 </AppText>
               </View>
             ) : null}
@@ -531,7 +542,7 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   fieldLabel: {
     color: COLORS.textSecondary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 12,
     marginBottom: 6,
   },
@@ -556,7 +567,7 @@ const styles = StyleSheet.create({
     marginRight: 9,
   },
   workshopText: { flex: 1, paddingRight: 8 },
-  workshopName: { fontFamily: 'Inter_600SemiBold', fontSize: 12.5, lineHeight: 17, color: COLORS.textPrimary },
+  workshopName: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12.5, lineHeight: 17, color: COLORS.textPrimary },
   workshopSub: { fontSize: 9.5, lineHeight: 13, marginTop: 1 },
   pressed: { opacity: 0.82 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 8 },
@@ -580,7 +591,7 @@ const styles = StyleSheet.create({
   featureText: { fontSize: 10.5, color: COLORS.textPrimary },
   featureClose: { marginLeft: 5 },
   addFeature: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  addFeatureText: { color: COLORS.accent, fontFamily: 'Inter_700Bold', fontSize: 11, marginLeft: 5 },
+  addFeatureText: { color: COLORS.accent, fontFamily: 'OpenSans_700Bold', fontSize: 11, marginLeft: 5 },
   storyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   aiButton: { height: 32, paddingHorizontal: 9, marginTop: -4 },
   aiApplied: {
@@ -640,7 +651,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   modalOptionActive: { borderColor: COLORS.primary, backgroundColor: COLORS.warmCream },
-  modalOptionText: { flex: 1, marginLeft: 9, fontFamily: 'Inter_500Medium', fontSize: 12.5, lineHeight: 17 },
+  modalOptionText: { flex: 1, marginLeft: 9, fontFamily: 'OpenSans_500Medium', fontSize: 12.5, lineHeight: 17 },
   modalOptionTag: { fontSize: 8, color: COLORS.textSecondary, letterSpacing: 0.5 },
   modalNote: { marginTop: 10, fontSize: 9.5, lineHeight: 14, fontStyle: 'italic' },
 });

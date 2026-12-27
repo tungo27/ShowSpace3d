@@ -51,13 +51,16 @@ const ARQuickLookScreen = () => {
 
   return (
     <View style={styles.root}>
-      {/* FULLSCREEN DARK 3D VIEWPORT */}
+      {/* FULLSCREEN SHOWROOM 3D VIEWPORT */}
       <Viewport3DContainer
         height={height}
         style={[StyleSheet.absoluteFill, styles.viewport]}
         showGrid={showPlane}
-        gridOpacity={0.85}
+        gridOpacity={0.65}
         neon={false}
+        environment="showroom"
+        templateCategory={showroom.template?.category ?? 'luxury'}
+        floorColor={showroom.floorMaterial?.swatch}
       >
         <View style={[StyleSheet.absoluteFill, styles.carSlot]} pointerEvents="box-none">
           <Model3DViewer
@@ -80,7 +83,7 @@ const ARQuickLookScreen = () => {
                   label={feature}
                   status="ĐIỂM NHẤN AR"
                   onPress={() =>
-                    showAlert('Chi tiết mô hình', `“${feature}” — ${displayName} tại ShowSpace Auto Gallery Hà Nội.`)
+                    showAlert('Chi tiết mô hình', `“${feature}” — ${displayName} tại HosapiTech Đà Nẵng.`)
                   }
                 />
               </View>
@@ -267,7 +270,7 @@ const styles = StyleSheet.create({
   scaleLine: { width: 2, height: 40, backgroundColor: 'rgba(255,255,255,0.42)' },
   scaleTick: { position: 'absolute', top: 0, left: -5, width: 12, height: 2, backgroundColor: 'rgba(255,255,255,0.42)' },
   scaleReferenceText: {
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 7.5,
     color: 'rgba(255,255,255,0.72)',
     marginTop: 5,
@@ -297,9 +300,9 @@ const styles = StyleSheet.create({
   topCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   liveRow: { flexDirection: 'row', alignItems: 'center' },
   liveDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: COLORS.success, marginRight: 5 },
-  liveText: { fontFamily: 'Inter_700Bold', fontSize: 7.5, letterSpacing: 1, color: COLORS.teal },
+  liveText: { fontFamily: 'OpenSans_700Bold', fontSize: 7.5, letterSpacing: 1, color: COLORS.teal },
   topTitle: {
-    fontFamily: 'Montserrat_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 11.5,
     color: COLORS.onPrimary,
     marginTop: 2,
@@ -347,13 +350,13 @@ const styles = StyleSheet.create({
   controlHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   controlLabel: { fontSize: 7.5, letterSpacing: 0.7, color: 'rgba(255,255,255,0.62)' },
   controlValue: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 10,
     color: COLORS.onPrimary,
     fontVariant: ['tabular-nums'],
   },
   scaleBounds: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 },
-  scaleBoundText: { fontFamily: 'Inter_500Medium', fontSize: 7.5, color: 'rgba(255,255,255,0.45)' },
+  scaleBoundText: { fontFamily: 'OpenSans_500Medium', fontSize: 7.5, color: 'rgba(255,255,255,0.45)' },
   toggleDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 6 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   ghostAction: {
@@ -368,7 +371,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
   ghostActionText: {
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'OpenSans_600SemiBold',
     fontSize: 11,
     color: COLORS.onPrimary,
     marginLeft: 6,
@@ -383,14 +386,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
   },
   primaryActionText: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 11.5,
     color: COLORS.onPrimary,
     marginLeft: 6,
   },
   sheetFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 9 },
   sheetFooterText: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'OpenSans_400Regular',
     fontSize: 8,
     color: 'rgba(255,255,255,0.5)',
     marginLeft: 4,

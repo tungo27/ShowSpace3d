@@ -46,7 +46,7 @@ const Stepper = ({ label, value, onDecrement, onIncrement, hint }: StepperProps)
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1 },
-  label: { color: COLORS.textSecondary, marginBottom: 5, fontFamily: 'Inter_600SemiBold' },
+  label: { color: COLORS.textSecondary, marginBottom: 5, fontFamily: 'OpenSans_600SemiBold' },
   row: { flexDirection: 'row', alignItems: 'center' },
   button: {
     width: 34,
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   value: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'OpenSans_700Bold',
     fontSize: 13.5,
     color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],

@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import type { Receptionist } from '../types';
 import { loadReceptionists, saveReceptionists } from '../data/receptionistDatabase';
-import { normalizeReceptionist } from '../data/receptionistAvatars';
+import { createReceptionist, normalizeReceptionist } from '../data/receptionistAvatars';
 
 type Action =
   | { type: 'HYDRATE'; list: Receptionist[] }
@@ -26,13 +26,15 @@ const initialState: ReceptionistState = { receptionists: [], hydrated: false };
 
 const reducer = (state: ReceptionistState, action: Action): ReceptionistState => {
   switch (action.type) {
-    case 'HYDRATE':
-      return {
-        receptionists: (action.list ?? [])
-          .map((item) => normalizeReceptionist(item))
-          .filter((item): item is Receptionist => item !== null),
-        hydrated: true,
-      };
+    case 'HYDRATE': {
+      const loaded = (action.list ?? [])
+        .map((item) => normalizeReceptionist(item))
+        .filter((item): item is Receptionist => item !== null);
+      if (loaded.length > 0) return { receptionists: loaded, hydrated: true };
+      // Lần đầu mở app: có sẵn một tiếp tân mẫu đứng ở cửa showroom.
+      const seed = createReceptionist('host');
+      return { receptionists: [{ ...seed, published: true }], hydrated: true };
+    }
     case 'UPSERT': {
       const item = normalizeReceptionist(action.item);
       if (!item) return state;

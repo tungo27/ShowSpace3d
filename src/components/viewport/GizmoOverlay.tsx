@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
     position: 'absolute', left: -5, top: -5, width: 10, height: 10,
     borderRadius: 5, backgroundColor: COLORS.accent, borderWidth: 2, borderColor: COLORS.onPrimary,
   },
-  label: { position: 'absolute', fontFamily: 'Inter_700Bold', fontSize: 9, color: COLORS.onPrimary },
+  label: { position: 'absolute', fontFamily: 'OpenSans_700Bold', fontSize: 9, color: COLORS.onPrimary },
   labelX: { left: 64, top: -7 },
   labelY: { left: -3, top: -76 },
   labelZ: { left: 48, top: 22 },

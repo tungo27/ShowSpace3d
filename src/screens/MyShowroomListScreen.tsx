@@ -32,6 +32,7 @@ interface ShowroomCard {
   price: number;
   status: 'live' | 'draft';
   templateCategory: TemplateCategory;
+  coverCarId: string;
   updatedAt: string;
   shareUrl: string;
   isDraft: boolean;
@@ -88,6 +89,7 @@ const MyShowroomListScreen = () => {
         price: item.price,
         status: 'live',
         templateCategory: item.templateCategory,
+        coverCarId: item.coverCarId,
         updatedAt: item.publishedAt,
         shareUrl: item.shareUrl || buildShowroomShareUrl(item.id),
         isDraft: false,
@@ -107,6 +109,7 @@ const MyShowroomListScreen = () => {
               price: showroom.productInfo?.price ?? 0,
               status: 'draft',
               templateCategory: showroom.template?.category ?? 'studio',
+              coverCarId: showroom.coverCarId,
               updatedAt: showroom.updatedAt,
               shareUrl: showroom.publishData?.shareUrl ?? buildShowroomShareUrl(showroom.id),
               isDraft: true,
@@ -177,7 +180,12 @@ const MyShowroomListScreen = () => {
       <View key={`${item.status}-${item.id}`} style={styles.card}>
         <View style={styles.cardTop}>
           <View style={styles.sceneBox}>
-            <TemplateScene template={template} floorMaterial={FLOOR_MATERIALS[0]} height={132} />
+            <TemplateScene
+              template={template}
+              floorMaterial={FLOOR_MATERIALS[0]}
+              carId={item.coverCarId}
+              height={132}
+            />
             <View style={[StyleSheet.absoluteFill, styles.sceneOverlay]} pointerEvents="none">
               <GlassHUD dark style={styles.sceneStatusHud}>
                 <View style={[styles.statusDot, { backgroundColor: meta.dot }]} />
@@ -440,7 +448,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: COLORS.borderAlt, ...SHADOWS.cardStyle,
   },
   serviceIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  serviceLabel: { fontSize: 11.5, fontFamily: 'Inter_700Bold' },
+  serviceLabel: { fontSize: 11.5, fontFamily: 'OpenSans_700Bold' },
   serviceMeta: { marginTop: 3, fontSize: 8.5, lineHeight: 12, color: COLORS.textSecondary },
   summaryRow: {
     flexDirection: 'row',
@@ -598,7 +606,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   createLiveDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: COLORS.success, marginRight: 5 },
-  createLiveText: { fontFamily: 'Inter_700Bold', fontSize: 9, color: COLORS.success, letterSpacing: 0.5 },
+  createLiveText: { fontFamily: 'OpenSans_700Bold', fontSize: 9, color: COLORS.success, letterSpacing: 0.5 },
   createText: { marginBottom: 12 },
   createTitle: { fontSize: 14, lineHeight: 19, color: COLORS.onPrimary },
   createDesc: { marginTop: 4, fontSize: 10.5, lineHeight: 15, color: 'rgba(255,255,255,0.78)' },

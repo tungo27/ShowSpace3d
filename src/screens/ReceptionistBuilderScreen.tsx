@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -15,64 +16,48 @@ import AppText from '../components/ui/AppText';
 import AppButton from '../components/ui/AppButton';
 import TextField from '../components/inputs/TextField';
 import ProgressBar from '../components/ui/ProgressBar';
-import { StatusChip } from '../components/ui/Chip';
 import Viewport3DContainer from '../components/viewport/Viewport3DContainer';
-import { GlassHUD, HUDText } from '../components/viewport/GlassHUD';
-import Avatar3D from '../components/avatar/Avatar3D';
 import AvatarModelViewer from '../components/avatar/AvatarModelViewer';
+import VoiceStudioCard from '../components/avatar/VoiceStudioCard';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type {
   AvatarId,
+  IntonationId,
   Receptionist,
   RootStackParamList,
   ScriptAction,
+  VoiceId,
 } from '../types';
 import {
-  ACTION_PRESETS,
   AVATAR_TEMPLATES,
-  LANGUAGE_OPTIONS,
+  INTONATION_OPTIONS,
   OUTFIT_SWATCHES,
   STYLE_OPTIONS,
   VOICE_OPTIONS,
+  applyBusinessName,
   createReceptionist,
+  ensureVoiceMatchesAvatar,
   getAvatarTemplate,
+  getDoorPosition,
+  getVoicesForGender,
   normalizeReceptionist,
 } from '../data/receptionistAvatars';
-import { speakText, stopSpeaking } from '../data/speech';
+import { getAvatarModelAsset } from '../data/avatarModels';
+import {
+  playIntonationStudioSample,
+  playVoiceStudioSample,
+  speakReceptionist,
+  stopReceptionistAudio,
+} from '../data/receptionistAudio';
+import { pickBestDeviceVoice } from '../data/speech';
+import { getGreeting } from '../data/receptionistI18n';
+import { loadBusinessProfile } from '../data/businessProfile';
+import { BUSINESS_NAME } from '../data/mockData';
 import { showAlert, showConfirm } from '../utils/alertHelper';
 import { useReceptionist } from '../store/receptionistStore';
 import { useShowroom } from '../store/showroomStore';
 
-type IonIconName = React.ComponentProps<typeof Ionicons>['name'];
-
-const STEP_LABELS = ['Avatar', 'Tính cách', 'Kịch bản', 'Gắn vào showroom'];
-
-const STEPS: { id: number; eyebrow: string; title: string; subtitle: string }[] = [
-  {
-    id: 1,
-    eyebrow: 'BƯỚC 1 / 4',
-    title: 'Chọn avatar 3D',
-    subtitle: 'Chạm để chọn mẫu, kéo để xoay xem trước và đổi màu trang phục theo nhận diện thương hiệu.',
-  },
-  {
-    id: 2,
-    eyebrow: 'BƯỚC 2 / 4',
-    title: 'Thiết lập tính cách',
-    subtitle: 'Đặt tên, chọn giọng nói, phong cách giao tiếp và ngôn ngữ tiếp tân sử dụng.',
-  },
-  {
-    id: 3,
-    eyebrow: 'BƯỚC 3 / 4',
-    title: 'Viết kịch bản',
-    subtitle: 'Soạn lời chào, câu hỏi thường gặp và bật các hành động đặc biệt như dẫn xem xe hay mở đặt lịch.',
-  },
-  {
-    id: 4,
-    eyebrow: 'BƯỚC 4 / 4',
-    title: 'Preview & gắn vào showroom',
-    subtitle: 'Nghe thử tiếp tân nói, kéo vị trí đứng trên sàn và xuất bản vào showroom.',
-  },
-];
+const STEP_LABELS = ['Người thật 3D', 'Giọng & Ngữ điệu', 'Lời chào', 'Gắn showroom'];
 
 const ReceptionistBuilderScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -90,54 +75,158 @@ const ReceptionistBuilderScreen = () => {
     existing ? normalizeReceptionist(existing) ?? createReceptionist('host') : createReceptionist('host')
   );
   const [step, setStep] = useState(1);
-  const [rotation, setRotation] = useState(20);
+  const [viewMode, setViewMode] = useState<'3d' | 'photo'>('3d');
+  const [businessName, setBusinessName] = useState<string>(BUSINESS_NAME);
   const [speaking, setSpeaking] = useState(false);
-  const [useRealModel, setUseRealModel] = useState(true);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [playingIntonationId, setPlayingIntonationId] = useState<string | null>(null);
+  const [bestVoiceLabel, setBestVoiceLabel] = useState('');
+  const [showBrandStyle, setShowBrandStyle] = useState(false);
   const [canvasWidth, setCanvasWidth] = useState(0);
   const [livePos, setLivePos] = useState<{ x: number; z: number } | null>(null);
   const latestDrag = useRef({ draft, canvasWidth });
   latestDrag.current = { draft, canvasWidth };
 
   const template = getAvatarTemplate(draft.avatarId);
+  const avatarAsset = getAvatarModelAsset(template.modelId);
+  const safeVoice: VoiceId = ensureVoiceMatchesAvatar(draft.voice, draft.avatarId);
+  const activeIntonation: IntonationId = draft.intonation ?? template.intonation ?? 'inspiring';
   const floorWidth = Math.max(1, showroom.floorWidth);
   const floorDepth = Math.max(1, showroom.floorDepth);
   const isWide = width > 520;
 
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    let active = true;
+    loadBusinessProfile()
+      .then((profile) => {
+        if (!active || !profile.businessName) return;
+        setBusinessName(profile.businessName);
+        if (!existing) {
+          setDraft((prev) => ({
+            ...prev,
+            outfit: { ...prev.outfit, brandLabel: profile.businessName },
+            greeting: applyBusinessName(prev.greeting, profile.businessName),
+          }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      stopReceptionistAudio();
+    };
+  }, [existing]);
 
   const patch = (value: Partial<Receptionist>) =>
-    setDraft((prev) => ({ ...prev, ...value, updatedAt: new Date().toISOString() }));
+    setDraft((prev) => ({
+      ...prev,
+      ...value,
+      language: value.language ?? prev.language ?? 'vi',
+      updatedAt: new Date().toISOString(),
+    }));
 
-  const handleSpeak = (text?: string) => {
-    const content = (text ?? draft.greeting).trim();
+  const resetSpeakState = () => {
+    setSpeaking(false);
+    setPlayingVoiceId(null);
+    setPlayingIntonationId(null);
+  };
+
+  const isDefaultTemplateGreeting = (text: string) =>
+    AVATAR_TEMPLATES.some(
+      (item) => applyBusinessName(item.greeting, businessName).trim() === text.trim()
+    );
+
+  const handleSpeak = (
+    text?: string,
+    overrideVoice?: VoiceId,
+    overrideIntonation?: IntonationId
+  ) => {
+    const activeLang = draft.language === 'en' ? 'en' : 'vi';
+    const content = text?.trim()
+      ? applyBusinessName(text.trim(), businessName)
+      : getGreeting(draft.avatarId, activeLang, draft.greeting, businessName);
     if (!content) {
-      showAlert('Chưa có lời thoại', 'Hãy viết lời chào hoặc chọn câu mẫu trước khi nghe thử.');
+      showAlert('Chưa có lời thoại', 'Hãy nhập lời chào trước khi nghe thử.');
       return;
     }
-    stopSpeaking();
+    stopReceptionistAudio();
     setSpeaking(true);
-    speakText(content, draft.voice, {
-      onDone: () => setSpeaking(false),
-      onError: () => setSpeaking(false),
-    });
+    const useStudioGreeting =
+      activeLang === 'vi' && !text?.trim() && isDefaultTemplateGreeting(content);
+    const resolvedVoice = ensureVoiceMatchesAvatar(overrideVoice ?? safeVoice, draft.avatarId);
+    void speakReceptionist(
+      content,
+      activeLang,
+      resolvedVoice,
+      {
+        onDone: resetSpeakState,
+        onError: resetSpeakState,
+      },
+      overrideIntonation ?? activeIntonation,
+      { useStudioGreeting, businessName }
+    );
+  };
+
+  const handlePlayVoiceSample = (voiceId: VoiceId, sampleText: string) => {
+    if (speaking && playingVoiceId === voiceId) {
+      handleStop();
+      return;
+    }
+    patch({ voice: voiceId });
+    stopReceptionistAudio();
+    setSpeaking(true);
+    setPlayingVoiceId(voiceId);
+    setPlayingIntonationId(null);
+    void playVoiceStudioSample(
+      voiceId,
+      applyBusinessName(sampleText, businessName),
+      {
+        onDone: resetSpeakState,
+        onError: resetSpeakState,
+      },
+      businessName,
+      activeIntonation
+    );
+  };
+
+  const handlePlayIntonationSample = (intonationId: IntonationId, sampleText: string) => {
+    if (speaking && playingIntonationId === intonationId) {
+      handleStop();
+      return;
+    }
+    patch({ intonation: intonationId });
+    stopReceptionistAudio();
+    setSpeaking(true);
+    setPlayingIntonationId(intonationId);
+    setPlayingVoiceId(null);
+    void playIntonationStudioSample(
+      intonationId,
+      safeVoice,
+      applyBusinessName(sampleText, businessName),
+      {
+        onDone: resetSpeakState,
+        onError: resetSpeakState,
+      },
+      businessName
+    );
   };
 
   const handleStop = () => {
-    stopSpeaking();
-    setSpeaking(false);
+    stopReceptionistAudio();
+    resetSpeakState();
   };
 
   const chooseTemplate = (id: AvatarId) => {
     const item = getAvatarTemplate(id);
     patch({
       avatarId: id,
-      outfit: { ...item.outfit },
+      name: item.name,
+      outfit: { ...item.outfit, brandLabel: businessName },
       voice: item.voice,
+      intonation: item.intonation,
       style: item.style,
-      greeting: item.greeting,
-      language: id === 'echo' ? 'en' : 'vi',
+      greeting: applyBusinessName(item.greeting, businessName),
+      language: draft.language === 'en' ? 'en' : 'vi',
     });
-    setRotation(18);
   };
 
   const toggleAction = (id: string) => {
@@ -164,39 +253,45 @@ const ReceptionistBuilderScreen = () => {
   };
 
   const canGoNext = () => {
-    if (step === 2 && draft.name.trim().length < 3) {
-      showAlert('Chưa đủ thông tin', 'Tên tiếp tân cần ít nhất 3 ký tự.');
+    if (step === 2 && draft.name.trim().length < 2) {
+      showAlert('Chưa đặt tên tiếp tân', 'Vui lòng nhập tên tiếp tân (từ 2 ký tự trở lên).');
       return false;
     }
     if (step === 3 && draft.greeting.trim().length === 0) {
-      showAlert('Chưa có lời chào', 'Hãy viết lời chào cho tiếp tân trước khi sang bước cuối.');
+      showAlert('Chưa có lời chào', 'Hãy nhập lời chào cho tiếp tân trước khi tiếp tục.');
       return false;
     }
     return true;
   };
 
   const saveDraftOnly = () => {
+    const next: Receptionist = { ...draft, language: draft.language === 'en' ? 'en' : 'vi', published: false };
     patch({ published: false });
-    dispatch({ type: 'UPSERT', item: { ...draft, published: false } });
-    showAlert('Đã lưu tiếp tân', `“${draft.name}” được lưu nháp. Bạn có thể quay lại chỉnh sửa bất kỳ lúc nào.`);
+    dispatch({ type: 'UPSERT', item: next });
+    showAlert('Đã lưu bản nháp', `“${draft.name}” đã được lưu lại.`);
   };
 
   const publishReceptionist = () => {
-    if (draft.name.trim().length < 3 || !draft.greeting.trim()) {
-      showAlert('Chưa sẵn sàng xuất bản', 'Cần có tên (≥3 ký tự) và lời chào trước khi gắn vào showroom.');
+    if (draft.name.trim().length < 2 || !draft.greeting.trim()) {
+      showAlert('Chưa hoàn tất', 'Cần có tên và lời chào trước khi gắn vào showroom.');
       return;
     }
-    const showroomId = draft.attachedToShowroomId ?? showroom.id;
+    const showroomId = draft.attachedToShowroomId ?? published[0]?.id ?? showroom.id;
     const next: Receptionist = {
       ...draft,
+      voice: safeVoice,
+      language: draft.language === 'en' ? 'en' : 'vi',
+      intonation: activeIntonation,
       attachedToShowroomId: showroomId,
       published: true,
       updatedAt: new Date().toISOString(),
     };
     dispatch({ type: 'UPSERT', item: next });
+    const voiceLabel = VOICE_OPTIONS.find((v) => v.id === next.voice)?.label ?? 'Tiếng Việt';
+    const toneLabel = INTONATION_OPTIONS.find((t) => t.id === activeIntonation)?.label ?? 'Truyền cảm hứng';
     showAlert(
-      'Tiếp tân đã hoạt động',
-      `“${next.name}” đã được gắn vào showroom và sẽ chào khách bằng giọng ${VOICE_OPTIONS.find((v) => v.id === next.voice)?.label ?? 'mặc định'}.`
+      'Tiếp tân đã sẵn sàng!',
+      `“${next.name}” đã được gắn vào showroom với giọng ${voiceLabel} (${toneLabel}).`
     );
     navigation.goBack();
   };
@@ -204,22 +299,20 @@ const ReceptionistBuilderScreen = () => {
   const deleteReceptionist = (item: Receptionist) => {
     showConfirm(
       'Xóa tiếp tân này?',
-      `“${item.name}” sẽ bị xóa khỏi danh sách và không còn xuất hiện trong showroom.`,
+      `“${item.name}” sẽ bị xóa khỏi danh sách tiếp tân.`,
       () => dispatch({ type: 'REMOVE', id: item.id }),
       'Xóa',
       true
     );
   };
 
-  // PanResponder kéo vị trí tiếp tân trên sàn — dùng latest ref như ShowroomPlanner.
   const startRef = useRef({ x: 0, z: 0 });
   const dragResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 2 || Math.abs(g.dy) > 2,
       onPanResponderGrant: () => {
-        const cur = latestDrag.current;
-        startRef.current = cur.draft.position;
+        startRef.current = latestDrag.current.draft.position;
       },
       onPanResponderMove: (_e, g) => {
         const cur = latestDrag.current;
@@ -248,18 +341,22 @@ const ReceptionistBuilderScreen = () => {
   ).current;
 
   const shownPos = livePos ?? draft.position;
-  const markerLeft = (shownPos.x / floorWidth) * Math.max(1, canvasWidth) - 25;
+  const markerLeft = (shownPos.x / floorWidth) * Math.max(1, canvasWidth) - 24;
   const canvasHeight = Math.max(1, canvasWidth) * (floorDepth / floorWidth);
-  const markerTop = (shownPos.z / floorDepth) * canvasHeight - 25;
+  const markerTop = (shownPos.z / floorDepth) * canvasHeight - 24;
 
   const showroomOptions = useMemo(() => {
     const options = [
+      ...published.map((item) => ({
+        id: item.id,
+        label: item.name,
+        detail: 'Showroom đang hoạt động',
+      })),
       {
         id: showroom.id,
         label: showroom.productInfo.name || 'Showroom hiện tại',
-        detail: 'Bản nháp đang chỉnh sửa',
+        detail: 'Bản thiết kế hiện tại',
       },
-      ...published.map((item) => ({ id: item.id, label: item.name, detail: 'Showroom đã xuất bản' })),
     ];
     const seen = new Set<string>();
     return options.filter((item) => {
@@ -269,23 +366,33 @@ const ReceptionistBuilderScreen = () => {
     });
   }, [showroom.id, showroom.productInfo.name, published]);
 
-  const currentStep = STEPS.find((item) => item.id === step) ?? STEPS[0];
+  const filteredVoices = useMemo(
+    () => getVoicesForGender(template.gender),
+    [template.gender]
+  );
+  const activeVoiceMeta =
+    filteredVoices.find((v) => v.id === safeVoice) ??
+    VOICE_OPTIONS.find((v) => v.id === safeVoice) ??
+    filteredVoices[0];
+  const activeToneMeta = INTONATION_OPTIONS.find((t) => t.id === activeIntonation) ?? INTONATION_OPTIONS[0];
 
   return (
     <View style={styles.root}>
       <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Đóng trình tạo tiếp tân"
-          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Showroom' })}
+          accessibilityLabel="Đóng"
+          onPress={() =>
+            navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Showroom' })
+          }
           style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
         >
           <Ionicons name="close" size={19} color={COLORS.textPrimary} />
         </Pressable>
         <View style={styles.topTitle}>
-          <AppText variant="micro" style={styles.topEyebrow}>TIẾP TÂN ẢO 3D</AppText>
+          <AppText variant="micro" style={styles.topEyebrow}>TIẾP TÂN NGƯỜI THẬT 3D</AppText>
           <AppText variant="cardTitle" style={styles.topTitleText} numberOfLines={1}>
-            {draft.name || 'Chưa đặt tên'}
+            {draft.name || template.name}
           </AppText>
         </View>
         <Pressable
@@ -301,32 +408,160 @@ const ReceptionistBuilderScreen = () => {
       <View style={styles.progressWrap}>
         <View style={styles.progressLabels}>
           {STEP_LABELS.map((label, index) => (
-            <AppText
+            <Pressable
               key={label}
-              variant="micro"
-              style={[styles.progressLabel, step === index + 1 && styles.progressLabelActive]}
-              numberOfLines={1}
+              accessibilityRole="button"
+              onPress={() => {
+                handleStop();
+                setStep(index + 1);
+              }}
+              style={styles.progressStepBtn}
             >
-              {index + 1}. {label}
-            </AppText>
+              <AppText
+                variant="micro"
+                style={[styles.progressLabel, step === index + 1 && styles.progressLabelActive]}
+                numberOfLines={1}
+              >
+                {index + 1}. {label}
+              </AppText>
+            </Pressable>
           ))}
         </View>
-        <ProgressBar progress={(step / 4) * 100} height={6} color={COLORS.primary} />
+        <ProgressBar progress={(step / 4) * 100} height={5} color={COLORS.primary} />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
       >
-        <AppText variant="micro" style={styles.eyebrow}>{currentStep.eyebrow}</AppText>
-        <AppText variant="section" style={styles.title}>{currentStep.title}</AppText>
-        <AppText variant="caption" style={styles.subtitle}>{currentStep.subtitle}</AppText>
-
+        {/* ==================== BƯỚC 1: ẢNH NGƯỜI THẬT → MÔ HÌNH 3D ==================== */}
         {step === 1 ? (
           <>
-            <View style={styles.avatarGrid}>
+            <Viewport3DContainer
+              height={isWide ? 310 : 276}
+              showGrid={false}
+              neon={false}
+              style={styles.stageViewport}
+              environment="showroom"
+              templateCategory={showroom.template?.category ?? 'luxury'}
+              floorColor={showroom.floorMaterial?.swatch}
+            >
+              {viewMode === '3d' ? (
+                <View style={styles.stageHost} pointerEvents="box-none">
+                  <AvatarModelViewer
+                    modelId={template.modelId}
+                    outfit={draft.outfit}
+                    height={isWide ? 296 : 262}
+                    autoRotate={false}
+                    interactive
+                    speaking={speaking}
+                    showAttribution={false}
+                  />
+                </View>
+              ) : (
+                <View style={styles.photoCompareWrap}>
+                  <Image
+                    source={avatarAsset.photoImage}
+                    style={styles.photoCompareImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              )}
+            </Viewport3DContainer>
+
+            {/* CHUYỂN XEM MÔ HÌNH 3D / ẢNH NGƯỜI THẬT GỐC / NGHE THỬ */}
+            <View style={styles.stageBar}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setViewMode('3d')}
+                style={({ pressed }) => [
+                  styles.stageBarBtn,
+                  viewMode === '3d' && styles.stageBarBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name="cube-outline"
+                  size={14}
+                  color={viewMode === '3d' ? COLORS.onPrimary : COLORS.textPrimary}
+                />
+                <AppText
+                  variant="caption"
+                  style={[styles.stageBarText, viewMode === '3d' && styles.stageBarTextActive]}
+                >
+                  Mô hình 3D
+                </AppText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setViewMode('photo')}
+                style={({ pressed }) => [
+                  styles.stageBarBtn,
+                  viewMode === 'photo' && styles.stageBarBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={14}
+                  color={viewMode === 'photo' ? COLORS.onPrimary : COLORS.textPrimary}
+                />
+                <AppText
+                  variant="caption"
+                  style={[styles.stageBarText, viewMode === 'photo' && styles.stageBarTextActive]}
+                >
+                  Ảnh người thật
+                </AppText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => (speaking ? handleStop() : handleSpeak())}
+                style={({ pressed }) => [
+                  styles.stageSpeakBtn,
+                  speaking && styles.stageSpeakBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={speaking ? 'stop-outline' : 'volume-high-outline'}
+                  size={14}
+                  color={COLORS.onPrimary}
+                />
+                <AppText variant="caption" style={styles.stageSpeakText}>
+                  {speaking ? 'Dừng' : 'Nghe thử'}
+                </AppText>
+              </Pressable>
+            </View>
+
+            {/* NHÃN TÊN SHOWROOM DOANH NGHIỆP ĐƯỢC ĐỌC TRỰC TIẾP */}
+            <View style={styles.showroomVoiceBanner}>
+              <View style={styles.showroomVoiceIcon}>
+                <Ionicons name="radio-outline" size={15} color={COLORS.tealDeep} />
+              </View>
+              <View style={styles.showroomVoiceInfo}>
+                <AppText variant="micro" style={styles.showroomVoiceEyebrow}>
+                  GIỌNG NGƯỜI THẬT • ĐỌC ĐÚNG TÊN SHOWROOM
+                </AppText>
+                <AppText variant="caption" style={styles.showroomVoiceName} numberOfLines={1}>
+                  {businessName} • {activeVoiceMeta.label}
+                </AppText>
+              </View>
+            </View>
+
+            {/* CHỌN MẪU TIẾP TÂN NGƯỜI THẬT DỰNG 3D */}
+            <View style={styles.sectionHeader}>
+              <AppText variant="cardTitle" style={styles.sectionTitle}>
+                Chọn tiếp tân người thật
+              </AppText>
+              <AppText variant="micro" style={styles.sectionHint}>
+                3D điêu khắc từ ảnh thật
+              </AppText>
+            </View>
+
+            <View style={styles.avatarRow}>
               {AVATAR_TEMPLATES.map((item) => {
                 const active = draft.avatarId === item.id;
+                const itemAsset = getAvatarModelAsset(item.modelId);
                 return (
                   <Pressable
                     key={item.id}
@@ -339,197 +574,332 @@ const ReceptionistBuilderScreen = () => {
                       pressed && styles.pressed,
                     ]}
                   >
-                    <View style={styles.avatarScene}>
-                      <Avatar3D outfit={item.outfit} size={104} initialRotation={18} interactive={false} showWaveform={false} />
-                    </View>
-                    <View style={styles.avatarCardBody}>
-                      <AppText variant="caption" style={styles.avatarName} numberOfLines={1}>{item.name}</AppText>
-                      <AppText variant="micro" style={styles.avatarRole} numberOfLines={1}>{item.role}</AppText>
-                      <View style={[styles.avatarBadge, { borderColor: active ? COLORS.primary : COLORS.border }]}>
-                        <AppText variant="micro" style={[styles.avatarBadgeText, { color: active ? COLORS.primary : COLORS.textSecondary }]}>
-                          {item.badge}
+                    <View style={styles.avatarPhotoWrap}>
+                      <Image
+                        source={itemAsset.photoImage}
+                        style={styles.avatarPhoto}
+                        resizeMode="cover"
+                      />
+                      <View
+                        style={[
+                          styles.avatarGenderTag,
+                          item.gender === 'male' ? styles.avatarGenderMale : styles.avatarGenderFemale,
+                        ]}
+                      >
+                        <AppText variant="micro" style={styles.avatarGenderTagText}>
+                          {item.gender === 'male' ? 'Nam' : 'Nữ'}
                         </AppText>
                       </View>
+                      {active ? (
+                        <View style={styles.selectedCheck}>
+                          <Ionicons name="checkmark" size={12} color={COLORS.onPrimary} />
+                        </View>
+                      ) : null}
                     </View>
-                    {active ? (
-                      <View style={styles.selectedCheck}>
-                        <Ionicons name="checkmark" size={12} color={COLORS.onPrimary} />
-                      </View>
-                    ) : null}
+                    <View style={styles.avatarCardBody}>
+                      <AppText variant="caption" style={styles.avatarName} numberOfLines={1}>
+                        {item.name}
+                      </AppText>
+                      <AppText variant="micro" style={styles.avatarRole} numberOfLines={1}>
+                        {item.role}
+                      </AppText>
+                    </View>
                   </Pressable>
                 );
               })}
             </View>
 
-            <View style={styles.stageCard}>
-              <Viewport3DContainer height={isWide ? 300 : 246} showGrid gridOpacity={0.9} neon>
-                <View style={styles.stageAvatar} pointerEvents="box-none">
-                  {useRealModel ? (
-                    <AvatarModelViewer
-                      modelId={template.modelId}
-                      outfit={draft.outfit}
-                      height={isWide ? 280 : 226}
-                      autoRotate={!speaking}
-                      speaking={speaking}
-                    />
-                  ) : (
-                    <Avatar3D
-                      outfit={draft.outfit}
-                      size={isWide ? 250 : 210}
-                      initialRotation={rotation}
-                      onRotationChange={setRotation}
-                      speaking={speaking}
-                      autoRotate={!speaking}
-                    />
-                  )}
-                </View>
-                <View style={styles.stageTop}>
-                  <GlassHUD dark>
-                    <View style={styles.tealDot} />
-                    <HUDText style={styles.hudText}>MÔ HÌNH 3D • {template.name.toUpperCase()}</HUDText>
-                  </GlassHUD>
-                </View>
-                <View style={styles.stageBottom}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setUseRealModel((value) => !value)}
-                    style={({ pressed }) => [styles.stagePill, pressed && styles.pressed]}
-                  >
-                    <Ionicons name={useRealModel ? 'swap-horizontal-outline' : 'cube-outline'} size={13} color={COLORS.onPrimary} />
-                    <AppText variant="micro" style={styles.stagePillText}>
-                      {useRealModel ? 'Xem avatar View 3D' : 'Xem mô hình GLB'}
-                    </AppText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => handleSpeak()}
-                    style={({ pressed }) => [styles.stagePillAccent, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="volume-high-outline" size={13} color={COLORS.onPrimary} />
-                    <AppText variant="micro" style={styles.stagePillText}>Nghe thử</AppText>
-                  </Pressable>
-                </View>
-              </Viewport3DContainer>
-              <AppText variant="micro" style={styles.stageHint}>
-                Kéo trên mô hình để xoay 360° • chạm “Nghe thử” để tiếp tân nói bằng giọng đã chọn
-              </AppText>
-            </View>
+            {/* THẺ TẠO TỪ ẢNH NGƯỜI THẬT RIÊNG CỦA DOANH NGHIỆP */}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                showAlert(
+                  'Tạo 3D từ ảnh người thật',
+                  'Bạn có thể tải ảnh chân dung nhân viên hoặc MC đại diện thương hiệu lên để hệ thống tự dựng thành tiếp tân 3D riêng cho showroom.'
+                )
+              }
+              style={({ pressed }) => [styles.uploadHostCard, pressed && styles.pressed]}
+            >
+              <View style={styles.uploadHostIcon}>
+                <Ionicons name="camera-outline" size={20} color={COLORS.primary} />
+              </View>
+              <View style={styles.uploadHostInfo}>
+                <AppText variant="cardTitle" style={styles.uploadHostTitle}>
+                  Tạo từ ảnh nhân viên / MC của bạn
+                </AppText>
+                <AppText variant="caption" style={styles.uploadHostDesc}>
+                  Chọn 1 ảnh chân dung rõ mặt để dựng thành mô hình tiếp tân 3D
+                </AppText>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </Pressable>
 
-            <View style={styles.card}>
-              <AppText variant="cardTitle" style={styles.cardTitle}>Trang phục theo thương hiệu</AppText>
-              <AppText variant="caption" style={styles.cardSub}>
-                Màu áo, màu điểm nhấn và tên nhãn trên đồng phục.
+            {/* TÙY CHỈNH MÀU NHẬN DIỆN & NHÃN THƯƠNG HIỆU (GIỮ ĐỦ CHỨC NĂNG GỐC) */}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowBrandStyle((v) => !v)}
+              style={({ pressed }) => [styles.brandToggle, pressed && styles.pressed]}
+            >
+              <AppText variant="caption" style={styles.brandToggleText}>
+                Màu nhận diện & nhãn thương hiệu
               </AppText>
-              <AppText variant="micro" style={styles.fieldLabel}>Màu áo chính</AppText>
-              <View style={styles.swatchRow}>
-                {OUTFIT_SWATCHES.map((color) => (
-                  <Pressable
-                    key={color}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Chọn màu áo ${color}`}
-                    onPress={() => patch({ outfit: { ...draft.outfit, primary: color } })}
-                    style={({ pressed }) => [
-                      styles.swatch,
-                      { backgroundColor: color },
-                      draft.outfit.primary === color && styles.swatchActive,
-                      pressed && styles.pressed,
-                    ]}
-                  />
-                ))}
-              </View>
-              <AppText variant="micro" style={styles.fieldLabel}>Màu điểm nhấn</AppText>
-              <View style={styles.swatchRow}>
-                {OUTFIT_SWATCHES.map((color) => (
-                  <Pressable
-                    key={color}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Chọn màu nhấn ${color}`}
-                    onPress={() => patch({ outfit: { ...draft.outfit, accent: color } })}
-                    style={({ pressed }) => [
-                      styles.swatch,
-                      { backgroundColor: color },
-                      draft.outfit.accent === color && styles.swatchActive,
-                      pressed && styles.pressed,
-                    ]}
-                  />
-                ))}
-              </View>
-              <TextField
-                label="Tên nhãn trên đồng phục"
-                value={draft.outfit.brandLabel}
-                onChangeText={(value) => patch({ outfit: { ...draft.outfit, brandLabel: value } })}
-                placeholder="vd: SHOWSPACE"
-                maxLength={16}
-                icon="shirt-outline"
+              <Ionicons
+                name={showBrandStyle ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={COLORS.textSecondary}
               />
-            </View>
+            </Pressable>
+
+            {showBrandStyle ? (
+              <View style={styles.card}>
+                <AppText variant="micro" style={styles.swatchLabel}>Màu chủ đạo</AppText>
+                <View style={styles.swatchRow}>
+                  {OUTFIT_SWATCHES.map((color) => (
+                    <Pressable
+                      key={`primary-${color}`}
+                      accessibilityRole="button"
+                      onPress={() => patch({ outfit: { ...draft.outfit, primary: color } })}
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: color },
+                        draft.outfit.primary === color && styles.swatchActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+                <AppText variant="micro" style={styles.swatchLabel}>Màu nhấn</AppText>
+                <View style={styles.swatchRow}>
+                  {OUTFIT_SWATCHES.map((color) => (
+                    <Pressable
+                      key={`accent-${color}`}
+                      accessibilityRole="button"
+                      onPress={() => patch({ outfit: { ...draft.outfit, accent: color } })}
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: color },
+                        draft.outfit.accent === color && styles.swatchActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+                <TextField
+                  label="Tên nhãn thương hiệu"
+                  value={draft.outfit.brandLabel}
+                  onChangeText={(value) => patch({ outfit: { ...draft.outfit, brandLabel: value } })}
+                  placeholder="vd: HOSAPITECH ĐÀ NẴNG"
+                  maxLength={24}
+                  icon="pricetag-outline"
+                />
+              </View>
+            ) : null}
 
             {receptionists.length > 0 ? (
               <View style={styles.card}>
-                <AppText variant="cardTitle" style={styles.cardTitle}>Tiếp tân đã tạo ({receptionists.length})</AppText>
-                {receptionists.map((item) => (
-                  <View key={item.id} style={styles.managedRow}>
-                    <View style={styles.managedThumb}>
-                      <Avatar3D outfit={item.outfit} size={44} interactive={false} showWaveform={false} />
+                <View style={styles.cardHeaderRow}>
+                  <AppText variant="cardTitle" style={styles.cardTitle}>
+                    Tiếp tân đã tạo ({receptionists.length})
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setDraft(createReceptionist('host', businessName))}
+                    style={({ pressed }) => [styles.addFaqBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="add" size={14} color={COLORS.primary} />
+                    <AppText variant="micro" style={styles.addFaqText}>Tạo mới</AppText>
+                  </Pressable>
+                </View>
+                {receptionists.map((item) => {
+                  const itemAsset = getAvatarModelAsset(getAvatarTemplate(item.avatarId).modelId);
+                  return (
+                    <View key={item.id} style={styles.managedRow}>
+                      <Image source={itemAsset.photoImage} style={styles.managedThumb} resizeMode="cover" />
+                      <View style={styles.managedInfo}>
+                        <AppText variant="caption" style={styles.managedName} numberOfLines={1}>
+                          {item.name}
+                        </AppText>
+                        <AppText variant="micro" style={styles.managedMeta} numberOfLines={1}>
+                          {item.published ? 'Đang hoạt động' : 'Bản nháp'}
+                        </AppText>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          const found = normalizeReceptionist(item);
+                          if (found) setDraft(found);
+                        }}
+                        style={({ pressed }) => [styles.managedBtn, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="create-outline" size={15} color={COLORS.primary} />
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => deleteReceptionist(item)}
+                        style={({ pressed }) => [styles.managedBtn, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="trash-outline" size={15} color={COLORS.error} />
+                      </Pressable>
                     </View>
-                    <View style={styles.managedInfo}>
-                      <AppText variant="caption" style={styles.managedName} numberOfLines={1}>{item.name}</AppText>
-                      <AppText variant="micro" style={styles.managedMeta} numberOfLines={1}>
-                        {getAvatarTemplate(item.avatarId).role} • {item.published ? 'Đang gắn showroom' : 'Bản nháp'}
-                      </AppText>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Sửa ${item.name}`}
-                      onPress={() => {
-                        const found = normalizeReceptionist(item);
-                        if (found) setDraft(found);
-                        setStep(1);
-                      }}
-                      style={({ pressed }) => [styles.managedBtn, pressed && styles.pressed]}
-                    >
-                      <Ionicons name="create-outline" size={15} color={COLORS.primary} />
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Xóa ${item.name}`}
-                      onPress={() => deleteReceptionist(item)}
-                      style={({ pressed }) => [styles.managedBtn, styles.managedBtnDanger, pressed && styles.pressed]}
-                    >
-                      <Ionicons name="trash-outline" size={15} color={COLORS.error} />
-                    </Pressable>
-                  </View>
-                ))}
-                <AppButton
-                  label="Tạo tiếp tân mới"
-                  icon="add-circle-outline"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    setDraft(createReceptionist('host'));
-                    setStep(1);
-                  }}
-                  style={styles.newButton}
-                />
+                  );
+                })}
               </View>
             ) : null}
           </>
         ) : null}
 
+        {/* ==================== BƯỚC 2: CHỌN GIỌNG NÓI & NGỮ ĐIỆU TIẾNG VIỆT ==================== */}
         {step === 2 ? (
           <>
             <View style={styles.card}>
               <TextField
                 label="Tên tiếp tân"
-                required
                 value={draft.name}
                 onChangeText={(value) => patch({ name: value })}
-                placeholder="vd: Ngô Minh Tú"
-                icon="person-outline"
+                placeholder="vd: Minh Khang, Thanh Thảo…"
                 maxLength={28}
-                helper="Tên sẽ hiển thị trên bảng tên trong showroom 3D."
+                icon="person-outline"
               />
-              <AppText variant="micro" style={styles.fieldLabel}>Phong cách giao tiếp</AppText>
+              <View style={styles.langRow}>
+                <AppText variant="micro" style={styles.langLabel}>
+                  Ngôn ngữ tiếp tân (Song ngữ)
+                </AppText>
+                <View style={styles.langPills}>
+                  {([
+                    { id: 'vi', label: 'Tiếng Việt (Chuẩn + xe EN)' },
+                    { id: 'en', label: 'English (Bilingual)' },
+                  ] as const).map((langOpt) => {
+                    const active = (draft.language ?? 'vi') === langOpt.id;
+                    return (
+                      <Pressable
+                        key={langOpt.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => patch({ language: langOpt.id })}
+                        style={({ pressed }) => [
+                          styles.langPill,
+                          active && styles.langPillActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <AppText
+                          variant="micro"
+                          style={[styles.langPillText, active && styles.langPillTextActive]}
+                        >
+                          {langOpt.label}
+                        </AppText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeaderRow}>
+                <AppText variant="cardTitle" style={styles.cardTitle}>
+                  {template.gender === 'male' ? 'Phòng thu Giọng Nam' : 'Phòng thu Giọng Nữ'}
+                </AppText>
+                <View style={styles.studioPill}>
+                  <Ionicons name="sparkles" size={11} color={COLORS.onPrimary} />
+                  <AppText variant="micro" style={styles.studioPillText}>
+                    {template.gender === 'male' ? '3 GIỌNG NAM' : '3 GIỌNG NỮ'}
+                  </AppText>
+                </View>
+              </View>
+              <AppText variant="caption" style={styles.cardSub}>
+                Tiếp tân {draft.name || template.name} là {template.gender === 'male' ? 'Nam' : 'Nữ'} — chỉ hiển thị các chất giọng {template.gender === 'male' ? 'Nam trầm ấm' : 'Nữ truyền cảm'} giới thiệu {businessName}.
+              </AppText>
+
+              <View style={styles.voiceGrid}>
+                {filteredVoices.map((item) => {
+                  const active = safeVoice === item.id;
+                  return (
+                    <VoiceStudioCard
+                      key={item.id}
+                      label={item.label}
+                      detail={item.detail}
+                      sample={applyBusinessName(item.sample, businessName)}
+                      gender={item.gender}
+                      genderLabel={item.genderLabel}
+                      badge={item.badge}
+                      active={active}
+                      speaking={speaking && playingVoiceId === item.id}
+                      onSelect={() => patch({ voice: item.id })}
+                      onPlay={() => handlePlayVoiceSample(item.id, item.sample)}
+                    />
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* CHỌN NGỮ ĐIỆU GIỌNG NÓI */}
+            <View style={styles.card}>
+              <AppText variant="cardTitle" style={styles.cardTitle}>
+                Chọn ngữ điệu truyền đạt
+              </AppText>
+              <AppText variant="caption" style={styles.cardSub}>
+                Tự động khớp giọng {activeVoiceMeta.gender === 'male' ? 'Nam' : 'Nữ'} — chạm “Nghe” để cảm nhận sắc thái.
+              </AppText>
+              <View style={styles.toneList}>
+                {INTONATION_OPTIONS.map((item) => {
+                  const active = activeIntonation === item.id;
+                  const isPlaying = speaking && playingIntonationId === item.id;
+                  return (
+                    <View
+                      key={item.id}
+                      style={[styles.toneRowCard, active && styles.toneRowCardActive]}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => patch({ intonation: item.id })}
+                        style={styles.toneSelectArea}
+                      >
+                        <Ionicons
+                          name={active ? 'radio-button-on' : 'ellipse-outline'}
+                          size={18}
+                          color={active ? COLORS.primary : COLORS.textSecondary}
+                        />
+                        <View style={styles.toneInfo}>
+                          <AppText variant="caption" style={[styles.toneTitle, active && styles.toneTitleActive]}>
+                            {item.label}
+                          </AppText>
+                          <AppText variant="micro" style={styles.toneDesc}>
+                            {item.detail}
+                          </AppText>
+                        </View>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handlePlayIntonationSample(item.id, item.sample)}
+                        style={({ pressed }) => [
+                          styles.tonePlayBtn,
+                          isPlaying && styles.tonePlayBtnActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name={isPlaying ? 'stop-outline' : 'play-outline'}
+                          size={13}
+                          color={isPlaying ? COLORS.onPrimary : COLORS.primary}
+                        />
+                        <AppText
+                          variant="micro"
+                          style={[styles.tonePlayText, isPlaying && styles.tonePlayTextActive]}
+                        >
+                          {isPlaying ? 'Dừng' : 'Nghe'}
+                        </AppText>
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* PHONG CÁCH GIAO TIẾP & GIỌNG TỐT NHẤT CỦA MÁY */}
+            <View style={styles.card}>
+              <AppText variant="cardTitle" style={styles.cardTitle}>
+                Phong cách giao tiếp
+              </AppText>
               <View style={styles.styleGrid}>
                 {STYLE_OPTIONS.map((item) => {
                   const active = draft.style === item.id;
@@ -539,274 +909,250 @@ const ReceptionistBuilderScreen = () => {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       onPress={() => patch({ style: item.id })}
-                      style={({ pressed }) => [styles.styleCard, active && styles.styleCardActive, pressed && styles.pressed]}
+                      style={({ pressed }) => [
+                        styles.styleChip,
+                        active && styles.styleChipActive,
+                        pressed && styles.pressed,
+                      ]}
                     >
-                      <Ionicons
-                        name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={15}
-                        color={active ? COLORS.primary : COLORS.textSecondary}
-                      />
-                      <AppText variant="caption" style={[styles.styleLabel, active && styles.styleLabelActive]}>{item.label}</AppText>
-                      <AppText variant="micro" style={styles.styleDetail} numberOfLines={2}>{item.detail}</AppText>
+                      <AppText
+                        variant="caption"
+                        style={[styles.styleChipTitle, active && styles.styleChipTitleActive]}
+                      >
+                        {item.label}
+                      </AppText>
+                      <AppText variant="micro" style={styles.styleChipDetail} numberOfLines={1}>
+                        {item.detail}
+                      </AppText>
                     </Pressable>
                   );
                 })}
               </View>
-              <AppText variant="micro" style={styles.fieldLabel}>Ngôn ngữ</AppText>
-              <View style={styles.chipRow}>
-                {LANGUAGE_OPTIONS.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: draft.language === item.id }}
-                    onPress={() => patch({ language: item.id })}
-                    style={({ pressed }) => [
-                      styles.choiceChip,
-                      draft.language === item.id && styles.choiceChipActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <AppText variant="caption" style={[styles.choiceChipText, draft.language === item.id && styles.choiceChipTextActive]}>
-                      {item.label}
-                    </AppText>
-                  </Pressable>
-                ))}
-              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  const identifier = await pickBestDeviceVoice('vi');
+                  const message = identifier
+                    ? 'Đã bật giọng Tiếng Việt chất lượng cao nhất trên thiết bị.'
+                    : 'Đang dùng giọng Tiếng Việt mặc định của thiết bị.';
+                  setBestVoiceLabel(message);
+                  showAlert('Giọng đọc thiết bị', message);
+                }}
+                style={({ pressed }) => [styles.bestVoiceBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="sparkles-outline" size={16} color={COLORS.onPrimary} />
+                <View style={styles.bestVoiceInfo}>
+                  <AppText variant="caption" style={styles.bestVoiceTitle}>
+                    Tự động chọn giọng Tiếng Việt hay nhất
+                  </AppText>
+                  <AppText variant="micro" style={styles.bestVoiceMeta} numberOfLines={1}>
+                    {bestVoiceLabel || 'Ưu tiên giọng đọc rõ và tự nhiên nhất trên máy'}
+                  </AppText>
+                </View>
+              </Pressable>
             </View>
 
-            <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <AppText variant="cardTitle" style={styles.cardTitle}>Giọng nói (TTS thật)</AppText>
-                <StatusChip label="THIẾT BỊ" tone="teal" icon="volume-high-outline" />
-              </View>
-              <AppText variant="caption" style={styles.cardSub}>
-                Tiếp tân đọc to bằng công cụ chuyển giọng nói có sẵn trên điện thoại/trình duyệt.
-              </AppText>
-              {VOICE_OPTIONS.map((item) => {
-                const active = draft.voice === item.id;
-                return (
-                  <View key={item.id} style={[styles.voiceRow, active && styles.voiceRowActive]}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => patch({ voice: item.id })}
-                      style={styles.voiceMain}
-                    >
-                      <View style={[styles.radio, active && styles.radioActive]}>
-                        {active ? <View style={styles.radioInner} /> : null}
-                      </View>
-                      <View style={styles.voiceInfo}>
-                        <AppText variant="caption" style={styles.voiceLabel}>{item.label}</AppText>
-                        <AppText variant="micro" style={styles.voiceDetail}>{item.detail}</AppText>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Nghe giọng ${item.label}`}
-                      onPress={() => handleSpeak(item.sample)}
-                      style={({ pressed }) => [styles.voicePlay, pressed && styles.pressed]}
-                    >
-                      <Ionicons name="play" size={13} color={COLORS.onPrimary} />
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
-
+            {/* TÓM TẮT NGƯỜI THẬT + GIỌNG + NGỮ ĐIỆU + NGHE THỬ NHANH */}
             <View style={styles.personaPreview}>
-              <View style={styles.personaAvatar}>
-                <Avatar3D outfit={draft.outfit} size={82} interactive={false} showWaveform={false} />
-              </View>
+              <Image source={avatarAsset.photoImage} style={styles.personaPhoto} resizeMode="cover" />
               <View style={styles.personaInfo}>
-                <AppText variant="micro" style={styles.personaEyebrow}>XEM TRƯỚC TÍNH CÁCH</AppText>
-                <AppText variant="cardTitle" style={styles.personaName} numberOfLines={1}>{draft.name || 'Chưa đặt tên'}</AppText>
+                <AppText variant="cardTitle" style={styles.personaName} numberOfLines={1}>
+                  {draft.name || template.name}
+                </AppText>
                 <AppText variant="caption" style={styles.personaMeta} numberOfLines={2}>
-                  {template.role} • {STYLE_OPTIONS.find((item) => item.id === draft.style)?.label} •{' '}
-                  {LANGUAGE_OPTIONS.find((item) => item.id === draft.language)?.label}
+                  {activeVoiceMeta.label} • {activeToneMeta.label}
                 </AppText>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  speaking
+                    ? handleStop()
+                    : handlePlayVoiceSample(activeVoiceMeta.id, activeVoiceMeta.sample)
+                }
+                style={({ pressed }) => [styles.personaPlayBtn, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name={speaking ? 'stop' : 'play'}
+                  size={14}
+                  color={COLORS.onPrimary}
+                />
+              </Pressable>
             </View>
           </>
         ) : null}
 
+        {/* ==================== BƯỚC 3: LỜI CHÀO & HỎI ĐÁP ==================== */}
         {step === 3 ? (
           <>
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
-                <AppText variant="cardTitle" style={styles.cardTitle}>Lời chào đầu tiên</AppText>
+                <AppText variant="cardTitle" style={styles.cardTitle}>
+                  Lời chào đón khách
+                </AppText>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => handleSpeak()}
+                  onPress={() => (speaking ? handleStop() : handleSpeak())}
                   style={({ pressed }) => [styles.speakSmall, pressed && styles.pressed]}
                 >
-                  <Ionicons name="volume-high-outline" size={13} color={COLORS.onPrimary} />
-                  <AppText variant="micro" style={styles.speakSmallText}>Nghe</AppText>
+                  <Ionicons
+                    name={speaking ? 'stop-outline' : 'volume-high-outline'}
+                    size={13}
+                    color={COLORS.onPrimary}
+                  />
+                  <AppText variant="micro" style={styles.speakSmallText}>
+                    {speaking ? 'Dừng' : 'Nghe thử'}
+                  </AppText>
                 </Pressable>
               </View>
               <TextField
                 value={draft.greeting}
                 onChangeText={(value) => patch({ greeting: value })}
-                placeholder={draft.language === 'en' ? 'Hello, welcome to our 3D showroom…' : 'vd: Xin chào, mời bạn tham quan showroom 3D…'}
+                placeholder="Nhập lời chào giàu năng lượng cho khách tham quan…"
                 multiline
                 numberOfLines={4}
-                maxLength={400}
-                counter={`${draft.greeting.length}/400`}
-                helper="Đây là câu đầu tiên tiếp tân nói khi khách mở showroom."
               />
+            </View>
+
+            <View style={styles.card}>
+              <AppText variant="cardTitle" style={styles.cardTitle}>
+                Hỗ trợ khách tự động
+              </AppText>
+              {draft.actions.map((action) => (
+                <Pressable
+                  key={action.id}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: action.enabled }}
+                  onPress={() => toggleAction(action.id)}
+                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+                >
+                  <AppText variant="caption" style={styles.actionLabel}>
+                    {action.label}
+                  </AppText>
+                  <Ionicons
+                    name={action.enabled ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={action.enabled ? COLORS.success : COLORS.textSecondary}
+                  />
+                </Pressable>
+              ))}
             </View>
 
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
-                <AppText variant="cardTitle" style={styles.cardTitle}>Câu hỏi thường gặp (FAQ)</AppText>
-                <StatusChip label={`${draft.faq.length} CÂU`} tone="orange" icon="help-circle-outline" />
+                <AppText variant="cardTitle" style={styles.cardTitle}>
+                  Câu hỏi thường gặp
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={addFaq}
+                  style={({ pressed }) => [styles.addFaqBtn, pressed && styles.pressed]}
+                >
+                  <Ionicons name="add" size={14} color={COLORS.primary} />
+                  <AppText variant="micro" style={styles.addFaqText}>Thêm câu</AppText>
+                </Pressable>
               </View>
-              {draft.faq.map((item, index) => (
-                <View key={item.id} style={styles.faqBlock}>
+              {draft.faq.map((item, idx) => (
+                <View key={item.id} style={styles.faqBox}>
                   <View style={styles.faqHeader}>
-                    <AppText variant="micro" style={styles.faqIndex}>CÂU {index + 1}</AppText>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Xóa câu hỏi"
-                      onPress={() => removeFaq(item.id)}
-                      style={({ pressed }) => [styles.faqDelete, pressed && styles.pressed]}
-                    >
-                      <Ionicons name="close-circle-outline" size={16} color={COLORS.error} />
-                    </Pressable>
+                    <AppText variant="micro" style={styles.faqIndex}>Câu {idx + 1}</AppText>
+                    <View style={styles.faqActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handleSpeak(item.answer)}
+                        style={({ pressed }) => [styles.faqSpeakBtn, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="volume-high-outline" size={12} color={COLORS.primary} />
+                        <AppText variant="micro" style={styles.faqSpeakText}>Nghe</AppText>
+                      </Pressable>
+                      <Pressable onPress={() => removeFaq(item.id)}>
+                        <Ionicons name="trash-outline" size={14} color={COLORS.error} />
+                      </Pressable>
+                    </View>
                   </View>
                   <TextField
-                    label="Khách hỏi"
                     value={item.question}
                     onChangeText={(value) => updateFaq(item.id, 'question', value)}
-                    placeholder="vd: Xe này có bảo hành mấy năm?"
+                    placeholder="Khách thường hỏi gì?"
                   />
                   <TextField
-                    label="Tiếp tân trả lời"
                     value={item.answer}
                     onChangeText={(value) => updateFaq(item.id, 'answer', value)}
-                    placeholder="vd: Xe được bảo hành 3 năm hoặc 100.000 km…"
+                    placeholder="Tiếp tân trả lời như thế nào?"
                     multiline
-                    numberOfLines={3}
                   />
-                  {item.answer.trim() ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => handleSpeak(item.answer)}
-                      style={({ pressed }) => [styles.faqSpeak, pressed && styles.pressed]}
-                    >
-                      <Ionicons name="volume-low-outline" size={13} color={COLORS.tealDeep} />
-                      <AppText variant="micro" style={styles.faqSpeakText}>Nghe câu trả lời</AppText>
-                    </Pressable>
-                  ) : null}
                 </View>
               ))}
-              <AppButton
-                label="Thêm câu hỏi"
-                icon="add-circle-outline"
-                variant="secondary"
-                size="sm"
-                onPress={addFaq}
-                style={styles.newButton}
-              />
-            </View>
-
-            <View style={styles.card}>
-              <AppText variant="cardTitle" style={styles.cardTitle}>Hành động đặc biệt</AppText>
-              <AppText variant="caption" style={styles.cardSub}>
-                Bật các hành động để tiếp tân dẫn khách xem xe, mở form đặt lịch hoặc gửi mã QR.
-              </AppText>
-              {ACTION_PRESETS.map((preset) => {
-                const action = draft.actions.find((item) => item.id === preset.id) ?? preset;
-                const icon: IonIconName =
-                  action.type === 'tour' ? 'car-sport-outline'
-                    : action.type === 'booking' ? 'calendar-outline'
-                    : action.type === 'qr' ? 'qr-code-outline' : 'gift-outline';
-                return (
-                  <Pressable
-                    key={action.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: action.enabled }}
-                    onPress={() => toggleAction(action.id)}
-                    style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-                  >
-                    <View style={[styles.actionIcon, action.enabled && styles.actionIconActive]}>
-                      <Ionicons name={icon} size={16} color={action.enabled ? COLORS.onPrimary : COLORS.primary} />
-                    </View>
-                    <View style={styles.actionInfo}>
-                      <AppText variant="caption" style={styles.actionLabel}>{action.label}</AppText>
-                      <AppText variant="micro" style={styles.actionMeta}>
-                        {action.enabled ? 'Đã bật — khách có thể chạm để dùng' : 'Chưa bật'}
-                      </AppText>
-                    </View>
-                    <Ionicons
-                      name={action.enabled ? 'checkbox' : 'square-outline'}
-                      size={19}
-                      color={action.enabled ? COLORS.primary : COLORS.textSecondary}
-                    />
-                  </Pressable>
-                );
-              })}
             </View>
           </>
         ) : null}
 
+        {/* ==================== BƯỚC 4: XEM TRƯỚC & GẮN SHOWROOM ==================== */}
         {step === 4 ? (
           <>
-            <View style={styles.stageCard}>
-              <Viewport3DContainer height={isWide ? 310 : 262} showGrid gridOpacity={0.95} neon>
-                <View style={styles.stageAvatar} pointerEvents="box-none">
-                  <Avatar3D
-                    outfit={draft.outfit}
-                    size={isWide ? 252 : 216}
-                    initialRotation={rotation}
-                    onRotationChange={setRotation}
-                    speaking={speaking}
-                    autoRotate={!speaking}
-                  />
-                </View>
-                <View style={styles.stageTop}>
-                  <GlassHUD dark>
-                    <View style={[styles.tealDot, speaking && styles.pulseDot]} />
-                    <HUDText style={styles.hudText}>
-                      {speaking ? 'ĐANG NÓI' : 'TIẾP TÂN SẴN SÀNG'}
-                    </HUDText>
-                  </GlassHUD>
-                </View>
-                <View style={styles.speechBubble}>
-                  <AppText variant="caption" style={styles.speechText} numberOfLines={4}>
-                    “{draft.greeting}”
-                  </AppText>
-                </View>
-                <View style={styles.stageBottom}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => handleSpeak()}
-                    style={({ pressed }) => [styles.stagePillAccent, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="volume-high-outline" size={13} color={COLORS.onPrimary} />
-                    <AppText variant="micro" style={styles.stagePillText}>Nghe lời chào</AppText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
+            <Viewport3DContainer
+              height={isWide ? 300 : 264}
+              showGrid={false}
+              neon={false}
+              style={styles.stageViewport}
+              environment="showroom"
+              templateCategory={showroom.template?.category ?? 'luxury'}
+              floorColor={showroom.floorMaterial?.swatch}
+            >
+              <View style={styles.stageHost} pointerEvents="box-none">
+                <AvatarModelViewer
+                  modelId={template.modelId}
+                  outfit={draft.outfit}
+                  height={isWide ? 286 : 250}
+                  speaking={speaking}
+                  autoRotate={false}
+                  showAttribution={false}
+                />
+              </View>
+            </Viewport3DContainer>
+
+            <View style={styles.previewSpeechCard}>
+              <AppText variant="caption" style={styles.previewSpeechText}>
+                “{draft.greeting}”
+              </AppText>
+              <View style={styles.previewAudioRow}>
+                <AppButton
+                  label={speaking ? 'Đang nói…' : 'Nghe lời chào'}
+                  icon="volume-high-outline"
+                  size="sm"
+                  onPress={() => handleSpeak()}
+                  style={styles.previewAudioBtn}
+                />
+                {speaking ? (
+                  <AppButton
+                    label="Dừng"
+                    icon="stop-outline"
+                    size="sm"
+                    variant="secondary"
+                    fullWidth={false}
                     onPress={handleStop}
-                    style={({ pressed }) => [styles.stagePill, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="stop-outline" size={13} color={COLORS.onPrimary} />
-                    <AppText variant="micro" style={styles.stagePillText}>Dừng</AppText>
-                  </Pressable>
-                </View>
-              </Viewport3DContainer>
+                  />
+                ) : null}
+              </View>
             </View>
 
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
-                <AppText variant="cardTitle" style={styles.cardTitle}>Vị trí đứng trong showroom</AppText>
-                <StatusChip label={`X ${shownPos.x.toFixed(1)}m • Z ${shownPos.z.toFixed(1)}m`} tone="teal" icon="locate-outline" />
+                <AppText variant="cardTitle" style={styles.cardTitle}>
+                  Vị trí đứng trong showroom
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => patch({ position: getDoorPosition(floorWidth, floorDepth) })}
+                  style={({ pressed }) => [styles.doorReset, pressed && styles.pressed]}
+                >
+                  <Ionicons name="home-outline" size={12} color={COLORS.primary} />
+                  <AppText variant="micro" style={styles.doorResetText}>Về cửa</AppText>
+                </Pressable>
               </View>
-              <AppText variant="caption" style={styles.cardSub}>
-                Kéo biểu tượng tiếp tân trên sàn {floorWidth.toFixed(0)}m × {floorDepth.toFixed(0)}m để chọn vị trí đón khách.
-              </AppText>
               <View
-                style={[styles.floorCanvas, { height: canvasHeight || 190 }]}
+                style={[styles.floorCanvas, { height: canvasHeight || 180 }]}
                 onLayout={(event) => setCanvasWidth(event.nativeEvent.layout.width)}
               >
                 <View style={styles.floorGrid} pointerEvents="none">
@@ -818,85 +1164,100 @@ const ReceptionistBuilderScreen = () => {
                   ))}
                 </View>
                 <View
+                  style={[
+                    styles.doorMarker,
+                    {
+                      left: (getDoorPosition(floorWidth, floorDepth).x / floorWidth) * Math.max(1, canvasWidth) - 18,
+                      top: (getDoorPosition(floorWidth, floorDepth).z / floorDepth) * canvasHeight - 9,
+                    },
+                  ]}
+                  pointerEvents="none"
+                >
+                  <AppText variant="micro" style={styles.doorMarkerText}>CỬA</AppText>
+                </View>
+                <View
                   {...dragResponder.panHandlers}
                   style={[styles.dragMarker, { left: markerLeft, top: markerTop }]}
                 >
-                  <Avatar3D outfit={draft.outfit} size={44} interactive={false} showWaveform={false} />
+                  <Image source={avatarAsset.photoImage} style={styles.dragMarkerPhoto} resizeMode="cover" />
                 </View>
               </View>
             </View>
 
             <View style={styles.card}>
-              <AppText variant="cardTitle" style={styles.cardTitle}>Gắn vào showroom</AppText>
-              <AppText variant="caption" style={styles.cardSub}>
-                Chọn không gian sẽ hiển thị tiếp tân này cho khách xem qua mã QR.
+              <AppText variant="cardTitle" style={styles.cardTitle}>
+                Chọn showroom gắn tiếp tân
               </AppText>
               {showroomOptions.map((option) => {
-                const active = (draft.attachedToShowroomId ?? showroom.id) === option.id;
+                const active = (draft.attachedToShowroomId ?? showroomOptions[0]?.id) === option.id;
                 return (
                   <Pressable
                     key={option.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     onPress={() => patch({ attachedToShowroomId: option.id })}
-                    style={({ pressed }) => [styles.showroomOption, active && styles.showroomOptionActive, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.showroomOption,
+                      active && styles.showroomOptionActive,
+                      pressed && styles.pressed,
+                    ]}
                   >
-                    <Ionicons name={active ? 'radio-button-on' : 'ellipse-outline'} size={16} color={active ? COLORS.primary : COLORS.textSecondary} />
+                    <Ionicons
+                      name={active ? 'radio-button-on' : 'ellipse-outline'}
+                      size={17}
+                      color={active ? COLORS.primary : COLORS.textSecondary}
+                    />
                     <View style={styles.showroomOptionInfo}>
-                      <AppText variant="caption" style={styles.showroomOptionName} numberOfLines={1}>{option.label}</AppText>
-                      <AppText variant="micro" style={styles.showroomOptionMeta}>{option.detail}</AppText>
+                      <AppText variant="caption" style={styles.showroomOptionName} numberOfLines={1}>
+                        {option.label}
+                      </AppText>
+                      <AppText variant="micro" style={styles.showroomOptionMeta}>
+                        {option.detail}
+                      </AppText>
                     </View>
                   </Pressable>
                 );
               })}
-              <View style={styles.summaryBox}>
-                <AppText variant="micro" style={styles.summaryLabel}>TÓM TẮT KỊCH BẢN</AppText>
-                <AppText variant="caption" style={styles.summaryText} numberOfLines={3}>{draft.greeting}</AppText>
-                <AppText variant="micro" style={styles.summaryMeta}>
-                  {draft.faq.length} FAQ • {draft.actions.filter((item) => item.enabled).length} hành động •{' '}
-                  {VOICE_OPTIONS.find((item) => item.id === draft.voice)?.label}
-                </AppText>
-              </View>
             </View>
           </>
         ) : null}
-      </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {step > 1 ? (
-          <AppButton
-            label="Quay lại"
-            icon="arrow-back-outline"
-            variant="ghost"
-            onPress={() => { handleStop(); setStep((value) => value - 1); }}
-            style={styles.footerBack}
-          />
-        ) : (
-          <AppButton
-            label="Hủy"
-            variant="ghost"
-            onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'Showroom' })}
-            style={styles.footerBack}
-          />
-        )}
-        {step < 4 ? (
-          <AppButton
-            label="Tiếp theo"
-            icon="arrow-forward-outline"
-            iconPosition="right"
-            onPress={() => { if (canGoNext()) setStep((value) => value + 1); }}
-            style={styles.footerNext}
-          />
-        ) : (
-          <AppButton
-            label="Gắn & xuất bản"
-            icon="checkmark-circle-outline"
-            iconPosition="right"
-            onPress={publishReceptionist}
-            style={styles.footerNext}
-          />
-        )}
-      </View>
+        {/* ĐIỀU HƯỚNG BƯỚC */}
+        <View style={styles.navRow}>
+          {step > 1 ? (
+            <AppButton
+              label="Quay lại"
+              variant="secondary"
+              onPress={() => {
+                handleStop();
+                setStep((prev) => Math.max(1, prev - 1));
+              }}
+              style={styles.navBack}
+            />
+          ) : null}
+          {step < 4 ? (
+            <AppButton
+              label="Tiếp tục"
+              icon="arrow-forward"
+              iconPosition="right"
+              onPress={() => {
+                if (!canGoNext()) return;
+                handleStop();
+                setStep((prev) => Math.min(4, prev + 1));
+              }}
+              style={styles.navNext}
+            />
+          ) : (
+            <AppButton
+              label="Gắn Tiếp Tân Vào Showroom"
+              icon="checkmark-circle-outline"
+              iconPosition="right"
+              onPress={publishReceptionist}
+              style={styles.navNext}
+            />
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 };
@@ -904,166 +1265,490 @@ const ReceptionistBuilderScreen = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.background },
   topBar: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.screenPadding,
-    paddingBottom: 10, backgroundColor: COLORS.surface, borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderAlt, zIndex: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.screenPadding,
+    paddingBottom: 10,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderAlt,
   },
   iconButton: {
-    width: 38, height: 38, borderRadius: RADIUS.buttonSmall, borderWidth: 1,
-    borderColor: COLORS.border, backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center', justifyContent: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.buttonSmall,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topTitle: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
-  topEyebrow: { fontSize: 8, letterSpacing: 1, color: COLORS.accent },
-  topTitleText: { fontSize: 13.5, lineHeight: 18, marginTop: 2 },
-  pressed: { opacity: 0.75 },
-  progressWrap: { paddingHorizontal: SPACING.screenPadding, paddingTop: 10, backgroundColor: COLORS.surface },
-  progressLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  progressLabel: { fontSize: 7.5, color: COLORS.textSecondary, maxWidth: '24%' },
-  progressLabelActive: { color: COLORS.primary, fontFamily: 'Inter_700Bold' },
-  content: { padding: SPACING.screenPadding, paddingTop: 14 },
-  eyebrow: { color: COLORS.primary, letterSpacing: 1 },
-  title: { fontSize: 21, lineHeight: 27, marginTop: 2 },
-  subtitle: { marginTop: 4, lineHeight: 16, color: COLORS.textSecondary },
-  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  avatarCard: {
-    width: '48.5%', minHeight: 184, borderRadius: RADIUS.card, overflow: 'hidden',
-    backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderAlt,
+  topEyebrow: { fontSize: 8.5, letterSpacing: 0.9, color: COLORS.accent },
+  topTitleText: { fontSize: 14, marginTop: 2 },
+  progressWrap: {
+    paddingHorizontal: SPACING.screenPadding,
+    paddingVertical: 10,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderAlt,
+  },
+  progressLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6, gap: 4 },
+  progressStepBtn: { flex: 1, paddingVertical: 2 },
+  progressLabel: { fontSize: 9, color: COLORS.textSecondary, textAlign: 'center' },
+  progressLabelActive: { color: COLORS.primary, fontFamily: 'OpenSans_700Bold' },
+  content: { padding: SPACING.screenPadding },
+  stageViewport: { ...SHADOWS.cardStyle },
+  stageHost: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  photoCompareWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    backgroundColor: 'rgba(10, 16, 28, 0.35)',
+  },
+  photoCompareImage: { width: '76%', height: '100%', borderRadius: RADIUS.card },
+  stageBar: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  stageBarBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: RADIUS.buttonSmall,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
     ...SHADOWS.cardStyle,
   },
-  avatarCardActive: { borderColor: COLORS.primary, borderWidth: 2 },
-  avatarScene: {
-    height: 116, alignItems: 'center', justifyContent: 'flex-end',
-    backgroundColor: COLORS.viewport3DDeep, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt,
+  stageBarBtnActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  stageBarText: { fontSize: 11, color: COLORS.textPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  stageBarTextActive: { color: COLORS.onPrimary },
+  stageSpeakBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.buttonSmall,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  stageSpeakBtnActive: { backgroundColor: COLORS.primaryDark },
+  stageSpeakText: { fontSize: 11, color: COLORS.onPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  showroomVoiceBanner: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.tealSoft,
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: '#B6E5EA',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  showroomVoiceIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  showroomVoiceInfo: { flex: 1 },
+  showroomVoiceEyebrow: {
+    fontSize: 8,
+    letterSpacing: 0.7,
+    color: COLORS.tealDeep,
+    fontFamily: 'OpenSans_700Bold',
+  },
+  showroomVoiceName: {
+    marginTop: 1,
+    fontSize: 11.5,
+    color: COLORS.textPrimary,
+    fontFamily: 'OpenSans_700Bold',
+  },
+  avatarGenderTag: {
+    position: 'absolute',
+    left: 7,
+    bottom: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+  },
+  avatarGenderMale: { backgroundColor: 'rgba(13, 115, 119, 0.88)' },
+  avatarGenderFemale: { backgroundColor: 'rgba(122, 28, 52, 0.88)' },
+  avatarGenderTagText: { fontSize: 8.5, color: COLORS.onPrimary, fontFamily: 'OpenSans_700Bold' },
+  studioPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
+  },
+  studioPillText: { fontSize: 8, color: COLORS.onPrimary, fontFamily: 'OpenSans_700Bold' },
+  genderFilterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  genderFilterChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
+    alignItems: 'center',
+  },
+  genderFilterChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  genderFilterText: { fontSize: 10.5, color: COLORS.textPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  genderFilterTextActive: { color: COLORS.onPrimary, fontFamily: 'OpenSans_700Bold' },
+  tonePlayBtnActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  tonePlayTextActive: { color: COLORS.onPrimary },
+  personaPlayBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  sectionTitle: { fontSize: 15 },
+  sectionHint: { fontSize: 10, color: COLORS.tealDeep, fontFamily: 'OpenSans_600SemiBold' },
+  avatarRow: { flexDirection: 'row', gap: 10 },
+  avatarCard: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    overflow: 'hidden',
+    ...SHADOWS.cardStyle,
+  },
+  avatarCardActive: { borderWidth: 2, borderColor: COLORS.primary },
+  avatarPhotoWrap: { width: '100%', height: 132, backgroundColor: COLORS.viewport3DBg },
+  avatarPhoto: { width: '100%', height: '100%' },
+  selectedCheck: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarCardBody: { padding: 8 },
-  avatarName: { fontSize: 12, fontFamily: 'Inter_700Bold', color: COLORS.textPrimary },
-  avatarRole: { marginTop: 2, fontSize: 9, color: COLORS.textSecondary },
-  avatarBadge: {
-    alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 7, paddingVertical: 2,
-    borderRadius: RADIUS.pill, borderWidth: 1,
+  avatarName: { fontSize: 12, fontFamily: 'OpenSans_700Bold', color: COLORS.textPrimary },
+  avatarRole: { fontSize: 9.5, color: COLORS.textSecondary, marginTop: 2 },
+  uploadHostCard: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderStyle: 'dashed',
+    padding: 14,
   },
-  avatarBadgeText: { fontSize: 8 },
-  selectedCheck: {
-    position: 'absolute', top: 7, right: 7, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center',
+  uploadHostIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: COLORS.warmCream,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  stageCard: { marginTop: 14 },
-  stageAvatar: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  stageTop: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between' },
-  tealDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.teal, marginRight: 5 },
-  pulseDot: { backgroundColor: COLORS.accentLight },
-  hudText: { fontSize: 8.5, letterSpacing: 0.4 },
-  stageBottom: { position: 'absolute', left: 10, right: 10, bottom: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
-  stagePill: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6,
-    borderRadius: RADIUS.pill, backgroundColor: COLORS.viewportOverlay,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
-  },
-  stagePillAccent: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6,
-    borderRadius: RADIUS.pill, backgroundColor: COLORS.accent,
-  },
-  stagePillText: { marginLeft: 5, fontSize: 8.5, color: COLORS.onPrimary },
-  stageHint: { marginTop: 6, fontSize: 9, lineHeight: 13, color: COLORS.textSecondary },
-  speechBubble: {
-    position: 'absolute', left: 12, right: 12, bottom: 52, padding: 10,
-    borderRadius: RADIUS.button, backgroundColor: COLORS.glassDarkBg,
-    borderWidth: 1, borderColor: COLORS.glassDarkBorder,
-  },
-  speechText: { color: COLORS.onPrimary, fontSize: 10, lineHeight: 15 },
+  uploadHostInfo: { flex: 1 },
+  uploadHostTitle: { fontSize: 13 },
+  uploadHostDesc: { marginTop: 2, fontSize: 11, color: COLORS.textSecondary },
   card: {
-    marginTop: 14, padding: 13, borderRadius: RADIUS.card, backgroundColor: COLORS.surface,
-    borderWidth: 1, borderColor: COLORS.borderAlt, ...SHADOWS.cardStyle,
+    marginTop: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    padding: 14,
+    ...SHADOWS.cardStyle,
   },
-  cardTitle: { fontSize: 14, lineHeight: 19 },
-  cardSub: { marginTop: 3, marginBottom: 8, fontSize: 10, lineHeight: 14, color: COLORS.textSecondary },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  fieldLabel: { marginTop: 8, marginBottom: 6, fontSize: 9.5, color: COLORS.textSecondary, letterSpacing: 0.3 },
-  swatchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginBottom: 4 },
-  swatch: { width: 27, height: 27, borderRadius: 9, borderWidth: 2, borderColor: 'transparent' },
-  swatchActive: { borderColor: COLORS.primary, transform: [{ scale: 1.12 }] },
-  managedRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt },
-  managedThumb: { width: 46, height: 46, borderRadius: RADIUS.buttonSmall, backgroundColor: COLORS.viewport3DDeep, alignItems: 'center', justifyContent: 'center' },
-  managedInfo: { flex: 1, paddingHorizontal: 8 },
-  managedName: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  managedMeta: { marginTop: 2, fontSize: 8.5, color: COLORS.textSecondary },
-  managedBtn: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceSubtle },
-  managedBtnDanger: { backgroundColor: COLORS.errorContainer, marginLeft: 6 },
-  newButton: { marginTop: 10 },
-  styleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  styleCard: {
-    width: '48.5%', minHeight: 74, padding: 9, borderRadius: RADIUS.button,
-    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surfaceSubtle,
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  styleCardActive: { borderColor: COLORS.primary, backgroundColor: COLORS.warmCream },
-  styleLabel: { marginTop: 4, fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  styleLabelActive: { color: COLORS.primary },
-  styleDetail: { marginTop: 2, fontSize: 8.5, lineHeight: 12, color: COLORS.textSecondary },
-  chipRow: { flexDirection: 'row', gap: 8 },
-  choiceChip: {
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.pill,
-    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surfaceSubtle,
+  cardTitle: { fontSize: 14.5 },
+  cardSub: { marginTop: 3, marginBottom: 12, fontSize: 11.5, color: COLORS.textSecondary },
+  managedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderAlt,
   },
-  choiceChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  choiceChipText: { fontSize: 11, color: COLORS.textPrimary },
-  choiceChipTextActive: { color: COLORS.onPrimary, fontFamily: 'Inter_600SemiBold' },
-  voiceRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt },
-  voiceRowActive: { backgroundColor: COLORS.warmCream, borderRadius: RADIUS.small },
-  voiceMain: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: COLORS.textSecondary, alignItems: 'center', justifyContent: 'center', marginRight: 9 },
-  radioActive: { borderColor: COLORS.primary },
-  radioInner: { width: 9, height: 9, borderRadius: 5, backgroundColor: COLORS.primary },
-  voiceInfo: { flex: 1 },
-  voiceLabel: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  voiceDetail: { marginTop: 2, fontSize: 8.5, color: COLORS.textSecondary },
-  voicePlay: { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center' },
+  managedThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.viewport3DBg },
+  managedInfo: { flex: 1 },
+  managedName: { fontSize: 12.5, fontFamily: 'OpenSans_600SemiBold' },
+  managedMeta: { fontSize: 10, color: COLORS.textSecondary, marginTop: 2 },
+  managedBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  toneList: { gap: 8 },
+  toneRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    backgroundColor: COLORS.surfaceSubtle,
+    padding: 10,
+    gap: 8,
+  },
+  toneRowCardActive: {
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.warmCream,
+  },
+  toneSelectArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  toneInfo: { flex: 1 },
+  toneTitle: { fontSize: 12.5, fontFamily: 'OpenSans_700Bold', color: COLORS.textPrimary },
+  toneTitleActive: { color: COLORS.primary },
+  toneDesc: { marginTop: 2, fontSize: 10, color: COLORS.textSecondary },
+  tonePlayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tonePlayText: { fontSize: 10, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
   personaPreview: {
-    flexDirection: 'row', alignItems: 'center', marginTop: 14, padding: 12,
-    borderRadius: RADIUS.card, backgroundColor: COLORS.viewport3DBg, borderWidth: 1, borderColor: COLORS.neonTeal,
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    padding: 12,
+    ...SHADOWS.cardStyle,
   },
-  personaAvatar: { width: 82, height: 82, borderRadius: RADIUS.button, backgroundColor: COLORS.viewport3DDeep, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  personaPhoto: { width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.viewport3DBg },
   personaInfo: { flex: 1 },
-  personaEyebrow: { fontSize: 7.5, letterSpacing: 0.8, color: COLORS.accentLight },
-  personaName: { marginTop: 3, fontSize: 14, color: COLORS.onPrimary },
-  personaMeta: { marginTop: 3, fontSize: 9, color: 'rgba(255,255,255,0.76)' },
-  speakSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 5, borderRadius: RADIUS.pill, backgroundColor: COLORS.primary },
-  speakSmallText: { marginLeft: 4, color: COLORS.onPrimary, fontSize: 9 },
-  faqBlock: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt },
-  faqHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  faqIndex: { fontSize: 8.5, letterSpacing: 0.6, color: COLORS.accent },
-  faqDelete: { padding: 2 },
-  faqSpeak: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginTop: 2 },
-  faqSpeakText: { marginLeft: 4, fontSize: 9, color: COLORS.tealDeep },
-  actionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt },
-  actionIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceSubtle, marginRight: 9 },
-  actionIconActive: { backgroundColor: COLORS.primary },
-  actionInfo: { flex: 1 },
-  actionLabel: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  actionMeta: { marginTop: 2, fontSize: 8.5, color: COLORS.textSecondary },
+  personaName: { fontSize: 14.5 },
+  personaMeta: { marginTop: 3, fontSize: 11.5, color: COLORS.textSecondary },
+  speakSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  speakSmallText: { fontSize: 10, color: COLORS.onPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderAlt,
+  },
+  actionLabel: { fontSize: 12.5, color: COLORS.textPrimary },
+  addFaqBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.warmCream,
+  },
+  addFaqText: { fontSize: 10, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
+  faqBox: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderAlt,
+    gap: 8,
+  },
+  faqHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  faqActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  faqSpeakBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.warmCream,
+  },
+  faqSpeakText: { fontSize: 9.5, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
+  brandToggle: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  brandToggleText: { fontSize: 12, color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold' },
+  swatchLabel: { fontSize: 10, color: COLORS.textSecondary, marginBottom: 6, marginTop: 4 },
+  swatchRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  swatch: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  swatchActive: { borderColor: COLORS.teal, transform: [{ scale: 1.1 }] },
+  styleGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, marginTop: 10 },
+  styleChip: {
+    width: '48.5%',
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    backgroundColor: COLORS.surfaceSubtle,
+    padding: 10,
+  },
+  styleChipActive: { borderWidth: 1.5, borderColor: COLORS.primary, backgroundColor: COLORS.warmCream },
+  styleChipTitle: { fontSize: 12, fontFamily: 'OpenSans_700Bold', color: COLORS.textPrimary },
+  styleChipTitleActive: { color: COLORS.primary },
+  styleChipDetail: { marginTop: 2, fontSize: 9.5, color: COLORS.textSecondary },
+  bestVoiceBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.primaryDark,
+    borderRadius: RADIUS.button,
+    padding: 11,
+  },
+  bestVoiceInfo: { flex: 1 },
+  bestVoiceTitle: { fontSize: 12, color: COLORS.onPrimary, fontFamily: 'OpenSans_600SemiBold' },
+  bestVoiceMeta: { marginTop: 2, fontSize: 9.5, color: 'rgba(255,255,255,0.75)' },
+  faqIndex: { fontSize: 10, color: COLORS.textSecondary },
+  previewSpeechCard: {
+    marginTop: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    padding: 14,
+    gap: 10,
+    ...SHADOWS.cardStyle,
+  },
+  previewSpeechText: { fontSize: 12, lineHeight: 18, color: COLORS.textBody, fontStyle: 'italic' },
+  previewAudioRow: { flexDirection: 'row', gap: 8 },
+  previewAudioBtn: { flex: 1 },
+  doorReset: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.warmCream,
+  },
+  doorResetText: { fontSize: 10, color: COLORS.primary, fontFamily: 'OpenSans_600SemiBold' },
   floorCanvas: {
-    marginTop: 6, width: '100%', borderRadius: RADIUS.card, overflow: 'hidden',
-    backgroundColor: COLORS.viewport3DBg, borderWidth: 1, borderColor: COLORS.neonTeal,
+    width: '100%',
+    borderRadius: RADIUS.button,
+    backgroundColor: COLORS.viewport3DBg,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.neonTeal,
   },
   floorGrid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   gridV: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: COLORS.viewport3DGrid },
   gridH: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: COLORS.viewport3DGrid },
-  dragMarker: { position: 'absolute', width: 50, height: 50, borderRadius: 25, borderWidth: 2, borderColor: COLORS.teal, backgroundColor: COLORS.viewport3DDeep, alignItems: 'center', justifyContent: 'center' },
-  showroomOption: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.borderAlt },
-  showroomOptionActive: { backgroundColor: COLORS.warmCream, borderRadius: RADIUS.small },
-  showroomOptionInfo: { flex: 1, paddingLeft: 9 },
-  showroomOptionName: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  showroomOptionMeta: { marginTop: 2, fontSize: 8.5, color: COLORS.textSecondary },
-  summaryBox: { marginTop: 12, padding: 10, borderRadius: RADIUS.button, backgroundColor: COLORS.surfaceSubtle },
-  summaryLabel: { fontSize: 8, letterSpacing: 0.7, color: COLORS.accent },
-  summaryText: { marginTop: 4, fontSize: 10.5, lineHeight: 15 },
-  summaryMeta: { marginTop: 5, fontSize: 8.5, color: COLORS.textSecondary },
-  footer: {
-    flexDirection: 'row', gap: 8, paddingHorizontal: SPACING.screenPadding, paddingTop: 10,
-    backgroundColor: COLORS.surface, borderTopWidth: 1, borderTopColor: COLORS.borderAlt,
+  doorMarker: {
+    position: 'absolute',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(10,16,32,0.8)',
   },
-  footerBack: { flex: 1 },
-  footerNext: { flex: 1.6 },
+  doorMarkerText: { fontSize: 8, color: COLORS.accentLight },
+  dragMarker: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2.5,
+    borderColor: COLORS.accentLight,
+    overflow: 'hidden',
+    backgroundColor: COLORS.primary,
+  },
+  dragMarkerPhoto: { width: '100%', height: '100%' },
+  showroomOption: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 11,
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  showroomOptionActive: { borderColor: COLORS.primary, backgroundColor: COLORS.warmCream },
+  showroomOptionInfo: { flex: 1 },
+  showroomOptionName: { fontSize: 12.5, fontFamily: 'OpenSans_600SemiBold' },
+  showroomOptionMeta: { fontSize: 10, color: COLORS.textSecondary, marginTop: 2 },
+  navRow: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  navBack: { flex: 0.42 },
+  navNext: { flex: 1 },
+  langRow: { marginTop: 12 },
+  langLabel: { color: COLORS.textSecondary, marginBottom: 6, fontFamily: 'OpenSans_600SemiBold' },
+  langPills: { flexDirection: 'row', gap: 8 },
+  langPill: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.button,
+    borderWidth: 1,
+    borderColor: COLORS.borderAlt,
+    backgroundColor: COLORS.surfaceSubtle,
+    alignItems: 'center',
+  },
+  langPillActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.warmCream,
+  },
+  langPillText: { fontSize: 11, color: COLORS.textSecondary, fontFamily: 'OpenSans_600SemiBold' },
+  langPillTextActive: { color: COLORS.primary },
+  pressed: { opacity: 0.78 },
 });
 
 export default ReceptionistBuilderScreen;
