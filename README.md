@@ -51,7 +51,7 @@
 - Thống kê lượt xem / quét QR / chia sẻ ghi thực tế (`analytics.ts`).
 - Hồ sơ doanh nghiệp sửa được, cấu hình server COLMAP IP LAN (`BusinessProfile`).
 - Dual storage: **SQLite native + AsyncStorage mirror/Web fallback**, mọi thao tác bọc `try-catch`.
-- Design tokens riêng “Atelier Claret · Bronze · Precision Teal”, font Montserrat/Inter, không dùng emoji.
+- Design tokens riêng “Atelier Claret · Bronze · Precision Teal v2” (`#6E1230` / `#A8550F` / `#1FA8BC` / `#0B6E7E`), font **OpenSans**, không dùng emoji. Xem chi tiết tại [`docs/THEME_DESIGN_SYSTEM.md`](docs/THEME_DESIGN_SYSTEM.md).
 
 ---
 
@@ -79,8 +79,10 @@ showspace3d/
 ├── App.tsx                       # Providers + NavigationContainer
 ├── app.json / index.ts / metro.config.js
 ├── assets/
-│   ├── fonts/                    # Inter, Montserrat, OpenSans
-│   ├── models/                   # 3 xe + 2 avatar GLB + ATTRIBUTION.md
+│   ├── audio/                    # Chuông + 14 file giọng/tone mẫu tiếp tân
+│   ├── fonts/                    # OpenSans (chính) + Inter, Montserrat
+│   ├── images/                   # Logo, 5 ảnh xe studio, 3 ảnh tiếp tân, 5 nền showroom
+│   ├── models/                   # 5 xe + 3 tiếp tân người thật + 5 nội thất GLB + ATTRIBUTION.md
 │   └── web/model-viewer.min.txt  # model-viewer đóng gói nội bộ
 ├── src/
 │   ├── components/avatar/        # Avatar3D, AvatarModelViewer
@@ -162,7 +164,7 @@ node server.js
 ## 5. Dữ liệu & bản quyền mô hình
 
 - Dữ liệu showroom, tiếp tân, lịch đặt, analytics lưu **trực tiếp trên thiết bị** (`minhTuShowspace_b15.db` + `@minhtu_showspace_*`), không cần backend.
-- 3 mô hình xe và 2 mô hình avatar là **mô hình minh họa** từ Khronos glTF-Sample-Assets (CC0 / CC BY 4.0). Xem chi tiết tại [`assets/models/ATTRIBUTION.md`](assets/models/ATTRIBUTION.md). Không phải xe chính hãng Mercedes-Benz / BMW / VinFast.
+- 5 mô hình xe, 3 mô hình tiếp tân người thật 3D (dựng từ ảnh) và 5 mô hình nội thất showroom được đóng gói nội bộ trong `assets/models/`. Xem chi tiết nguồn gốc và giấy phép tại [`assets/models/ATTRIBUTION.md`](assets/models/ATTRIBUTION.md).
 
 ---
 
