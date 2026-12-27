@@ -1,5 +1,7 @@
 # ShowSpace 3D — Virtual Showroom · NGÔ MINH TÚ
 
+> **Cài đặt nhanh cho người mới pull về:** xem hướng dẫn chi tiết từng bước tại **[SETUP.md](./SETUP.md)**.
+
 Ứng dụng di động **đa nền tảng (Web / Android / iOS)** giúp doanh nghiệp showroom ô tô tạo không gian trưng bày **3D tương tác**, dựng mô hình từ ảnh chụp thật, bổ sung **tiếp tân ảo 3D biết nói** và quản lý **lịch đặt xem xe** của khách.
 
 > Tác giả: **Ngô Minh Tú** · CSDL: `minhTuShowspace_b15.db` · Expo SDK 58 · Ngôn ngữ giao diện: Tiếng Việt.
